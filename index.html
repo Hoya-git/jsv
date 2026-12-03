@@ -2178,7 +2178,8 @@ async function handleDevUpload(fileList) {
           r.photo = oldPh[sk + '|' + String(r.color || '').toUpperCase()] || oldPh[sk] || '';
         });
       }
-      const MKRE = /마켓|MKT|MARKET|\bSMS\b/i;
+      /* RECAP의 마켓 샘플 표기: 마켓/MKT/MARKET/SMS, GUESS는 'SALES'(= SALES SAMPLE LIST, 마켓 샘플) */
+      const MKRE = /마켓|MKT|MARKET|\bSMS\b|\bSALES\b/i;
       recs.forEach((r, i) => {
         r.id = 'X' + Date.now().toString(36) + i;
         r.source = src === 'MARKET' ? 'MARKET'
@@ -2260,8 +2261,14 @@ function marketSheetToRecords(sheet, brand, srcName) {
     const g = k => { for (const j of (multi[k] || [])) { const v = (row[j] || '').trim(); if (v) return v; } return ''; };
     if (!(g('style') || g('pattern') || g('color'))) continue;
     if (/^total$/i.test(g('style'))) continue;
-    /* 노란색 행 = 미접수 — 마켓 수량에는 포함하고, 화면에서 미접수 색으로만 구분 표시 */
-    const isYel = !!(row.fills && Object.values(row.fills).some(YELLOW));
+    /* 노란색 행 = 미접수 — 마켓 수량에는 포함하고, 화면에서 미접수 색으로만 구분 표시.
+       판단은 '행을 식별하는 칸'(스타일·패턴·컬러·그룹)의 색으로만 한다.
+       TTL 합계 열처럼 열 전체를 노랗게 칠해 둔 서식은 미접수로 보지 않음 */
+    const keyCols = ['style', 'pattern', 'color', 'group'].flatMap(k => multi[k] || []);
+    const fl = row.fills || {};
+    const yelCells = Object.keys(fl).filter(j => YELLOW(fl[j])).length;
+    const filled = row.filter(c => String(c || '').trim()).length || 1;
+    const isYel = keyCols.some(j => YELLOW(fl[j])) || yelCells / filled >= 0.5;
     scanned++;
     /* 이 차트 파일이 다루는 스타일 키(완료분 포함) — RECAP 중복 제거용 */
     dupKeys({ brand, group: g('group'), style: g('style'), pattern: g('pattern'), color: g('color') })
