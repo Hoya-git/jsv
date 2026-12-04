@@ -2420,7 +2420,7 @@ const MK_FIELD = [
   ['group',    /style\s*group\s*name|group\s*name|style\s*name|^collection$|^shape$/],
   ['color',    /color\s*name|^color$/],
   ['qty',      /total\s*q'?ty|^ttl$|^total$|^q'?\.?ty$/],
-  ['deli',     /sample\s*x-?date|x-?date|xf-?dat|^delivery$/],
+  ['deli',     /sample\s*x-?date|x-?date|xf-?dat|^delivery$|sample\s*room\s*xf/],
   ['ws',       /w\/?s\s*pass|worksheet\s*pass|^ws$/],
   ['mtrl',     /^mtrl$|material\s*status|^body$/],
   ['zip',      /zipper/],
@@ -2491,10 +2491,13 @@ function marketSheetToRecords(sheet, brand, srcName) {
     const balRaw = g('balance');
     const balN = /^\d+(\.\d+)?$/.test(balRaw) ? Math.round(+balRaw) : null;
     if (balN === 0) continue;
-    if (multi.fin_qty) {
+    /* 잔량(BALANCE) 칸이 없을 때만: FINISHED Q'TY에 1 이상 숫자 + 실제 색 음영 = 완료.
+       (완료 수량 0, 흰색/테마색 서식은 완료로 보지 않음 — KS 차트처럼 셀 서식만 깔린 경우 오인 방지) */
+    if (balN == null && multi.fin_qty) {
       const j = multi.fin_qty[0];
       const v = (row[j] || '').trim();
-      if (/^\d+(\.\d+)?$/.test(v) && row.fills && row.fills[j]) continue;
+      const fc = row.fills && row.fills[j];
+      if (/^\d+(\.\d+)?$/.test(v) && +v > 0 && fc && fc !== 'THEME' && fc !== 'FFFFFF') continue;
     }
     const e = {
       mk_pending: isYel || undefined,
