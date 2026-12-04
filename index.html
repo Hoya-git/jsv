@@ -2179,15 +2179,10 @@ function devSheetToRecords(sheetName, rows, imgs) {
     if (!e.style && last) e.style = last.style;
     const s = (e.style || '').toUpperCase();
     const bc = String(g('brand') || '').toUpperCase().trim();
-    if (UP_GRP === 'TPR') {
-      /* TPR 파일: CO·KS만 인정 (브랜드 칸 → 스타일 접두어 → 윗행) — 다른 브랜드로 오인식 방지 */
-      const tp = TPR_BR.has(bc) ? bc : (s.startsWith('KS') ? 'KS' : (s.startsWith('CO') ? 'CO' : ''));
-      e.brand = tp || (last ? last.brand : 'TPR');
-    } else {
-      e.brand = (bc && (BR_CODE[bc] || bc)) || (PFX.find(p => s.startsWith(p[0])) || [])[1] ||
-        (/TOUS/i.test(e.group) ? 'TOUS' : (last ? last.brand : 'ETC'));
-    }
-    e.grp = UP_GRP || grpOf(e);
+    /* 브랜드: 브랜드 칸 → 스타일 번호 접두어 → 윗행. 그룹(Others/TPR)은 브랜드로 결정 */
+    e.brand = (bc && (BR_CODE[bc] || bc)) || (PFX.find(p => s.startsWith(p[0])) || [])[1] ||
+      (/TOUS/i.test(e.group) ? 'TOUS' : (last ? last.brand : 'ETC'));
+    e.grp = brGrp(e.brand);
     e.qty_n = +(String(e.qty).split('->').pop().replace(/[^0-9]/g, '')) || 0;
     const stages = [['CUT', e.cut], ['PAINTING', e.painting], ['SEWING', e.sewing], ['FINISHED', e.finished]];
     const planned = stages.filter(s2 => s2[1]);
@@ -2237,27 +2232,48 @@ function dedupeMarket() {
   return removed;
 }
 /* 업로드 대상 그룹 (Others / TPR) — 하부 칩에서 고른 값. 통합 보기에서는 업로드 불가 */
-var UP_GRP = '';
+/* 브랜드 → 그룹: CO·KS(및 판정 불가 TPR) = TPR, 그 외 = Others.
+   하부 칩은 '어느 그룹 데이터를 교체할지'만 정하고, 파일 안 다른 그룹 브랜드 행은 건너뜀 */
+const brGrp = b => (TPR_BR.has(String(b || '').toUpperCase()) || b === 'TPR') ? 'TPR' : 'OTHERS';
+const skipNote = (skip, G) => {
+  const ent = Object.entries(skip).filter(([, n]) => n > 0);
+  if (!ent.length) return '';
+  const other = G === 'TPR' ? 'Others' : 'TPR';
+  return `<br><span style="color:#8a6100;font-weight:700">⚠ ${esc(GRP_LABEL(G))} 칩에 맞지 않는 브랜드 행은 제외: ` +
+    ent.map(([b, n]) => `${esc(AB(b))} ${n}`).join(' · ') + ` — ${other} 칩에서 올려주세요</span>`;
+};
 async function handleDevUpload(fileList) {
   if (devGrp === 'ALL') { grpUploadGuard('dev-log'); return; }
   const G = devGrp;
-  UP_GRP = G;
   const box = el('dev-log'); box.style.display = 'block';
   box.innerHTML = '<span class="muted">읽는 중…</span>';
   try {
     let added = 0, photoN = 0, pendN = 0, files = 0, srcs = new Set(), xlsWarn = false;
+    const skip = {}; let wrongFile = '';
     for (const file of fileList) {
       if (/\.xls$/i.test(file.name)) { xlsWarn = true; continue; }
       const sheets = await XR.readSheets(await file.arrayBuffer());
       await shrinkImages(sheets);                     /* 서버 저장 실패 방지: 사진 축소 */
       let recs = [];
       sheets.forEach(s => devSheetToRecords(s.name, s.rows, s.images).forEach(r => recs.push(r)));
+      const isRecap = recs.length > 0;
+      if (isRecap) {
+        recs.forEach(r => { if (r.grp !== G) skip[r.brand] = (skip[r.brand] || 0) + 1; });
+        recs = recs.filter(r => r.grp === G);
+        if (!recs.length) { files++; continue; }   /* 이 그룹 브랜드가 없는 RECAP → 기존 데이터 유지 */
+      }
       let src = 'SAMPLE';   /* RECAP 형식 기본값 — 행별로 마켓/샘플 재분류됨 */
       /* 샘플 펜딩(노란색 하이라이트) 파일이면 미접수로 반영 */
       if (!recs.length) {
-        const pend = []; let pTot = 0, pMk = 0, pSp = 0;
-        sheets.forEach(s => { const got = pendingFromSheet(s); pTot += got.totBal || 0; pMk += got.mkBal || 0; pSp += got.spBal || 0; got.forEach(p => pend.push(p)); });
-        if (pend.length) {
+        const pend = []; let pTot = 0, pMk = 0, pSp = 0, isPend = false;
+        sheets.forEach(s => {
+          const got = pendingFromSheet(s, G);
+          if (got.isPend) isPend = true;
+          Object.entries(got.skip || {}).forEach(([b, n]) => { skip[b] = (skip[b] || 0) + n; });
+          pTot += got.totBal || 0; pMk += got.mkBal || 0; pSp += got.spBal || 0; got.forEach(p => pend.push(p));
+        });
+        if (isPend && !pend.length && !pTot) { files++; continue; }   /* 이 그룹 행이 없는 펜딩 파일 → 기존 유지 */
+        if (isPend) {
           /* 이 그룹(Others/TPR)의 미접수 행만 교체 — 다른 그룹 파일 내용은 유지 */
           for (let i = PEND.length - 1; i >= 0; i--) if (grpOf(PEND[i]) === G) PEND.splice(i, 1);
           pend.forEach(p => { p.grp = G; p.id = G[0] + p.id; PEND.push(p); });
@@ -2297,8 +2313,7 @@ async function handleDevUpload(fileList) {
         got1.out.forEach(r => {
           const s2 = String(r.pattern || r.style || '').toUpperCase().trim();
           const hit2 = PFX.find(pp => s2.startsWith(pp[0]));
-          /* TPR 업로드는 CO·KS 중에서만 판정 */
-          if (hit2 && (G !== 'TPR' || TPR_BR.has(hit2[1]))) vote[hit2[1]] = (vote[hit2[1]] || 0) + 1;
+          if (hit2) vote[hit2[1]] = (vote[hit2[1]] || 0) + 1;
         });
         const win = Object.entries(vote).sort((a, b) => b[1] - a[1])[0];
         if (win && win[1] >= got1.out.length / 2 && win[0] !== brand) {
@@ -2306,7 +2321,9 @@ async function handleDevUpload(fileList) {
           got1 = parseAll(brand);
         }
         mkScanned = got1.scanned;
-        got1.out.forEach(r => recs.push(r));
+        /* 다른 그룹 브랜드의 마켓 차트(예: Others 칩에서 KS 차트)는 반영하지 않음 */
+        if (mkScanned && brGrp(brand) !== G) { wrongFile = brand; files++; continue; }
+        got1.out.forEach(r => { r.grp = G; recs.push(r); });
         if (mkScanned) {
           const cov = new Set(MKCOV[brand] || []);
           got1.cov2.forEach(k => cov.add(k));
@@ -2365,9 +2382,9 @@ async function handleDevUpload(fileList) {
     drawDev();
     if (added) dirty('execs', 'mk_cover');
     if (pendN) dirty('pending', 'pending_meta');
-    box.innerHTML = `<b>✔ OK</b> — ${GRP_LABEL(G)} · ${[...srcs].map(s => s === 'MARKET' ? T('s_market') : T('s_sample')).join(', ') || T('s_pending')} ·
+    box.innerHTML = `<b>✔ OK</b> — ${GRP_LABEL(G)} · ${[...srcs].map(s => s === 'MARKET' ? T('s_market') : T('s_sample')).join(', ') || (pendN ? T('s_pending') : '—')} ·
       ${pendN ? `<b>${T('s_pending')} ${pendN}</b> · ` : ''}
-      <b>${added}</b>행 반영${photoN ? ` · 사진 <b>${photoN}</b>장 자동 추출` : ''}${deduped ? ` · 중복 ${deduped}행 제외` : ''} (같은 브랜드의 기존 데이터는 교체)
+      <b>${added}</b>행 반영${photoN ? ` · 사진 <b>${photoN}</b>장 자동 추출` : ''}${deduped ? ` · 중복 ${deduped}행 제외` : ''} (같은 브랜드의 기존 데이터는 교체)${skipNote(skip, G)}${wrongFile ? `<br><span style="color:#8a6100;font-weight:700">⚠ ${esc(AB(wrongFile))} 마켓 차트는 ${G === 'TPR' ? 'Others' : 'TPR'} 칩에서 올려주세요 (반영 안 함)</span>` : ''}
       ${xlsWarn ? '<br><span style="color:var(--critical)">⚠ .xls 파일은 브라우저에서 읽을 수 없습니다 — 엑셀에서 [다른 이름으로 저장 → .xlsx]로 저장한 뒤 다시 올려주세요. (샘플 펜딩/생산계획서 파일)</span>' : ''}`;
   } catch (err) {
     box.innerHTML = '<b style="color:var(--critical)">읽기 실패:</b> ' + esc(err.message);
@@ -2420,6 +2437,8 @@ const BRAND_FROM_NAME = n => {
   if (/STANLEY|^SN/.test(u)) return 'STANLEY';
   if (/AMAZON|^AM/.test(u)) return 'AMAZON';
   if (/BEIS|^BE/.test(u)) return 'BEIS';
+  const tp = TPR_FROM_NAME(n);            /* KS_…, CO_…, COACH, KATE SPADE → TPR 브랜드 */
+  if (tp !== 'TPR') return tp;
   return 'ETC';
 };
 
@@ -2504,7 +2523,7 @@ const YELLOW = c => /^FF(FF|F[0-9A-F])00$|^FFFF[0-9A-F]{2}$|^FFF[0-9A-F]{3}$/.te
   ['FFFF00','FFFF99','FFFFCC','FFF200','FFEB9C','FFFFA6'].includes(c);
 const PB = { TU:'TOUS', ST:'STAUD', GS:'GUESS', GF:'GUESS', AM:'AMAZON', BE:'BEIS',
              CH:'CH', SN:'STANLEY', ME:'MEEM', QN:'QUINCE', UG:'UGG', GAP:'GP', GP:'GP', CO:'CO', KS:'KS' };
-function pendingFromSheet(sheet) {
+function pendingFromSheet(sheet, G) {
   const rows = sheet.rows;
   let hi = -1;
   for (let i = 0; i < Math.min(rows.length, 20); i++)
@@ -2524,13 +2543,18 @@ function pendingFromSheet(sheet) {
   let cut = rows.length;
   for (let i = 0; i < rows.length; i++)
     if ((rows[i] || []).some(c => /계획\s*외/.test(c || ''))) { cut = i; break; }
-  const out = []; let totBal = 0, mkBal = 0, spBal = 0;
+  const out = []; let totBal = 0, mkBal = 0, spBal = 0; const skip = {};
   const MKB = /마켓|MKT|MARKET|SMS/i;
   for (let i = hi + 1; i < cut; i++) {
     const row = rows[i] || [];
     const fills = row.fills || {};
     const isYel = Object.values(fills).some(YELLOW);
     const buyerV = (map.buyer != null ? (row[map.buyer] || '').trim() : '');
+    /* 그룹(Others/TPR)이 다른 바이어 행은 합계·미접수 모두 제외 */
+    if (G && buyerV && !/^buyer$/i.test(buyerV)) {
+      const bb = PB[buyerV.toUpperCase()] || buyerV.toUpperCase();
+      if (brGrp(bb) !== G) { if (isYel) skip[bb] = (skip[bb] || 0) + 1; continue; }
+    }
     if (buyerV && !/^buyer$/i.test(buyerV)) {
       const bm = String(map.balance != null ? (row[map.balance] || '') : '').split('.')[0].match(/\d+/);
       if (bm) {
@@ -2552,7 +2576,7 @@ function pendingFromSheet(sheet) {
       qty: g('qty'), balance: g('balance'), deli: g('deli'), note: g('note'),
       qty_n: n(g('qty')), balance_n: n(g('balance')) || n(g('qty')), id: 'U' + i });
   }
-  out.totBal = totBal; out.mkBal = mkBal; out.spBal = spBal;
+  out.totBal = totBal; out.mkBal = mkBal; out.spBal = spBal; out.isPend = true; out.skip = skip;
   return out;
 }
 
@@ -2602,12 +2626,14 @@ async function handleCostUpload(fileList) {
   const box = el('cost-log'); box.style.display = 'block';
   box.innerHTML = '<span class="muted">…</span>';
   try {
-    let n = 0;
+    let n = 0; const cskip = {};
     for (const file of fileList) {
       if (/\.xls$/i.test(file.name)) { box.innerHTML = '<b style="color:var(--critical)">.xlsx</b>'; return; }
       const sheets = await XR.readSheets(await file.arrayBuffer());
-      const recs = [];
+      let recs = [];
       sheets.forEach(s => costingFromSheet(s).forEach(r => recs.push(r)));
+      recs.forEach(r => { if (brGrp(r.brand) !== G) cskip[r.brand] = (cskip[r.brand] || 0) + 1; });
+      recs = recs.filter(r => brGrp(r.brand) === G);   /* 다른 그룹 브랜드 행 제외 */
       if (!recs.length) continue;
       /* 완료 예정일 오름차순 (빈 값은 맨 뒤) */
       recs.sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999') ||
@@ -2621,7 +2647,7 @@ async function handleCostUpload(fileList) {
     }
     drawCost();
     if (n) dirty('costing');
-    box.innerHTML = `<b>✔ OK</b> — ${GRP_LABEL(G)} · COSTING PENDING <b>${n}</b>`;
+    box.innerHTML = `<b>✔ OK</b> — ${GRP_LABEL(G)} · COSTING PENDING <b>${n}</b>` + skipNote(cskip, G);
   } catch (err) { box.innerHTML = '<b style="color:var(--critical)">' + esc(err.message) + '</b>'; }
 }
 /* 원가 업로드 버튼은 label(for="cost-file") — 파일 선택 창을 브라우저 기본 동작으로 엶 */
