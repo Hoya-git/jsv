@@ -182,6 +182,26 @@ td.updcell{width:1%;white-space:nowrap}
   border:1px solid var(--axis);margin-bottom:8px}
 .pwbox .err{color:var(--critical);font-size:13px;font-weight:700;min-height:18px;margin-bottom:8px}
 .pwrow{display:flex;gap:8px;justify-content:flex-end}
+.skmodal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;
+  justify-content:center;z-index:210}
+.skmodal .pwbox{max-width:92vw}
+.skmodal label{display:block;font-size:12.5px;font-weight:700;color:var(--ink2);margin:2px 0 3px}
+/* 하부 칩 (통합 / Others / TPR) */
+.grpbar{margin:0 0 12px;padding:6px;border-radius:11px;background:var(--plane);display:inline-flex;gap:4px}
+.grpchip{font-weight:800;min-width:78px;justify-content:center}
+.grpchip[aria-pressed="true"]{background:var(--s1);color:#fff;border-color:var(--s1)}
+/* 샘플 재고 현황 */
+.skcards{display:flex;flex-wrap:wrap;gap:8px}
+.skbrand{display:inline-flex;align-items:center;gap:6px;font-weight:800}
+.skbrand .lk{font-size:12px;opacity:.75}
+#t-stock td{vertical-align:middle}
+#t-stock .cellin{min-width:70px}
+#t-stock .cellin.sk-name{min-width:170px}
+#t-stock .cellin.sk-style{min-width:120px}
+#t-stock select.cellin{font:inherit;font-size:13.5px;font-weight:700;padding:3px 5px;border:1px solid var(--grid);border-radius:5px;background:var(--surface-1)}
+#t-stock tr.ship{background:var(--pending-bg)}
+.skph{display:flex;flex-direction:column;align-items:center;gap:3px}
+.skph .btn{padding:2px 8px;font-size:11.5px}
 
 /* 동기화 상태 */
 .upstrip{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
@@ -234,9 +254,10 @@ td.updcell{width:1%;white-space:nowrap}
   </div>
   <nav role="tablist">
     <button role="tab" aria-selected="true" data-p="sales" id="tab-sales">샘플 현황 차트 (영업)</button>
-    <button role="tab" aria-selected="false" data-p="dev" id="tab-dev">개발실 샘플 현황</button>
-    <button role="tab" aria-selected="false" data-p="cost" id="tab-cost">원가 현황</button>
+    <button role="tab" aria-selected="false" data-p="dev" id="tab-dev">개발실 샘플 현황(통합)</button>
+    <button role="tab" aria-selected="false" data-p="cost" id="tab-cost">원가 현황(통합)</button>
     <button role="tab" aria-selected="false" data-p="score" id="tab-score">바이어별 작업 분포도</button>
+    <button role="tab" aria-selected="false" data-p="stock" id="tab-stock">샘플 재고 현황</button>
     <div class="topbar">
       <span id="lbl-lang">언어</span>
       <select id="lang-select">
@@ -279,6 +300,7 @@ td.updcell{width:1%;white-space:nowrap}
 </section>
 
 <section class="panel" id="p-dev">
+  <div class="chips grpbar" id="dev-grp"></div>
   <div class="tiles" id="dev-tiles"></div>
   <div class="toolbar">
     <div class="chips" id="src-chips"></div>
@@ -292,6 +314,7 @@ td.updcell{width:1%;white-space:nowrap}
 </section>
 
 <section class="panel" id="p-cost">
+  <div class="chips grpbar" id="cost-grp"></div>
   <div class="tiles" id="cost-tiles"></div>
   <div class="toolbar">
     <span id="cost-lbl" style="font-weight:700"></span>
@@ -299,7 +322,7 @@ td.updcell{width:1%;white-space:nowrap}
     <div class="chips" id="cost-chips"></div>
     <span class="spacer"></span>
     <input class="search" id="cost-search" type="search">
-    <button class="btn admin-only" id="btn-cost-upload"></button>
+    <label class="btn admin-only" id="btn-cost-upload" for="cost-file" style="cursor:pointer"></label>
     <input type="file" id="cost-file" accept=".xlsx" multiple style="display:none">
   </div>
   <div id="cost-log" class="uplog" style="display:none"></div>
@@ -322,13 +345,23 @@ td.updcell{width:1%;white-space:nowrap}
   <div id="score-log" class="uplog" style="display:none"></div>
   <div id="score-body"></div>
 </section>
+<section class="panel" id="p-stock">
+  <div class="tiles" id="stock-tiles"></div>
+  <div class="toolbar">
+    <div class="chips" id="stock-brands" style="flex:1"></div>
+  </div>
+  <div id="stock-log" class="uplog" style="display:none"></div>
+  <div id="stock-body"></div>
+  <input type="file" id="stock-file" accept=".xlsx" style="display:none">
+  <input type="file" id="stock-photo" accept="image/*" style="display:none">
+</section>
 </main>
 <script id="app-code" type="text/plain">
 /* ---------- 3개 언어 ---------- */
 const I18N = {
   ko: {
     title: 'JSV 샘플 현황 대시보드', proto: '프로토타입',
-    tab_sales: '샘플 현황 차트 (영업)', tab_dev: '개발실 샘플 현황', tab_cost: '원가 현황',
+    tab_sales: '샘플 현황 차트 (영업)', tab_dev: '개발실 샘플 현황(통합)', tab_cost: '원가 현황(통합)',
     mode: '모드', mode_sales: '영업 (업로드 · 수정 · 취소)', mode_dev: '개발실 확인 (취소 건 최종 삭제)',
     pw_title: '개발실 모드', pw_msg: '개발실 모드 비밀번호를 입력하세요.', pw_ok: '확인', pw_cancel: '취소',
     pw_wrong: '비밀번호가 맞지 않습니다.',
@@ -340,6 +373,23 @@ const I18N = {
     b_xls_one: '엑셀 (이 브랜드)', b_xls_all: '엑셀 (전체 브랜드)', b_addrow: '+ 행 추가',
     b_clrchg: '✓ 변경 표시 지우기', clr_confirm: '이 브랜드의 빨간 변경 표시를 모두 지울까요? (확인 완료 처리)',
     c_upd: '업데이트', up_alldone: '샘플 전부 완료',
+    tab_stock: '샘플 재고 현황', g_all: '통합', g_pick: '업로드할 그룹(Others 또는 TPR)을 위 하부 칩에서 먼저 선택하세요.',
+    sk_setpw: '비밀번호 설정', sk_setpw_msg: '이 브랜드는 아직 비밀번호가 없습니다. 개발실 관리자 비밀번호로 새 비밀번호를 지정하세요.',
+    sk_master: '관리자(개발실) 비밀번호', sk_newpw: '브랜드 비밀번호', sk_newpw2: '브랜드 비밀번호 확인',
+    sk_pw_empty: '비밀번호를 입력하세요.', sk_pw_mismatch: '두 비밀번호가 다릅니다.',
+    sk_enter_msg: '브랜드 비밀번호를 입력하세요.', sk_pw: '비밀번호',
+    sk_addbrand: '+ 브랜드 추가', sk_addbrand_msg: '관리자 비밀번호 확인 후 브랜드와 그 브랜드의 비밀번호를 등록합니다.',
+    sk_brand: '브랜드 (약자)', sk_brand_empty: '브랜드를 입력하세요.', sk_brand_dup: '이미 있는 브랜드입니다.',
+    sk_total: '총 샘플 수량', sk_all: '전체', sk_brand: '브랜드', sk_need_brand: '전체 보기에서 올린 파일에 Brand 칸이 없는 행', sk_up_all_confirm: '파일에 있는 브랜드의 재고를 파일 내용으로 교체합니다. 진행할까요?', sk_pick2: '브랜드를 고르면 그 브랜드만 보입니다. 전체 보기에서 행을 추가할 때는 브랜드 칸을 직접 입력하세요.', sk_rows: '건', sk_ship: '출고 예정 수량', sk_brands: '브랜드',
+    sk_lock_note: '브랜드별 비밀번호로 잠금', sk_nobrand: '등록된 브랜드가 없습니다 — [+ 브랜드 추가]로 시작하세요.',
+    sk_pick: '위에서 브랜드를 선택하고 비밀번호를 입력하면 해당 브랜드의 샘플 재고를 보고 수정할 수 있습니다.',
+    sk_search: '이름 · 스타일 번호 · 타입 · 위치 검색', sk_upload: '엑셀 업로드', sk_download: '엑셀 다운로드',
+    sk_chpw: '비밀번호 변경', sk_lock: '잠그기', sk_keep: '보관', sk_shipst: '출고예정', sk_done: '출고완료',
+    sk_name: '이름 (Style name)', sk_style: '스타일 번호', sk_qty: '수량', sk_type: '샘플타입', sk_loc: '위치', sk_status: '상태',
+    sk_photo: '사진', sk_done_confirm: '출고 완료 처리하면 목록에서 삭제됩니다. 진행할까요?',
+    sk_del_confirm: '이 행을 삭제할까요?', sk_del: '삭제', sk_pw_changed: '비밀번호를 변경했습니다.',
+    sk_up_none: '읽을 수 있는 행이 없습니다. 헤더(이름/Style name · 스타일 번호 · 수량 · 샘플타입 · 위치)를 확인해 주세요.',
+    sk_up_confirm: '이 브랜드의 재고를 파일 내용으로 교체합니다. 진행할까요?', sk_excluded: '제외',
     clr_red: '빨간 글씨', clr_black: '검은 글씨', mark_manual: '(직접 표시)',
     c_brand: 'Brand', c_season: 'Season', c_stage: 'Stage', c_xf: 'XF date', c_hb: 'HB', c_slg: 'SLG',
     c_ws: '샘플 작지 전달일', c_mtrl: '자재스케줄', c_status: '현황', c_remark: 'Remarks',
@@ -370,7 +420,7 @@ const I18N = {
   },
   en: {
     title: 'JSV Sample Status Dashboard', proto: 'Prototype',
-    tab_sales: 'Sample Plan (Sales)', tab_dev: 'Sample Room Status', tab_cost: 'Costing Status',
+    tab_sales: 'Sample Plan (Sales)', tab_dev: 'Sample Room Status (All)', tab_cost: 'Costing Status (All)',
     mode: 'Mode', mode_sales: 'Sales (upload · edit · cancel)', mode_dev: 'Sample Room (final delete)',
     pw_title: 'Sample Room Mode', pw_msg: 'Enter the sample room password.', pw_ok: 'OK', pw_cancel: 'Cancel',
     pw_wrong: 'Incorrect password.',
@@ -382,6 +432,23 @@ const I18N = {
     b_xls_one: 'Excel (this brand)', b_xls_all: 'Excel (all brands)', b_addrow: '+ Add row',
     b_clrchg: '✓ Clear change marks', clr_confirm: 'Clear all red change marks for this brand? (mark as reviewed)',
     c_upd: 'Updated', up_alldone: 'all samples done',
+    tab_stock: 'Sample Stock', g_all: 'All', g_pick: 'Pick the group to upload to (Others or TPR) in the sub-chips above first.',
+    sk_setpw: 'Set password', sk_setpw_msg: 'This brand has no password yet. Use the sample-room admin password to set one.',
+    sk_master: 'Admin (sample room) password', sk_newpw: 'Brand password', sk_newpw2: 'Confirm brand password',
+    sk_pw_empty: 'Enter a password.', sk_pw_mismatch: 'Passwords do not match.',
+    sk_enter_msg: 'Enter the brand password.', sk_pw: 'Password',
+    sk_addbrand: '+ Add brand', sk_addbrand_msg: 'After admin check, register a brand and its password.',
+    sk_brand: 'Brand (abbr.)', sk_brand_empty: 'Enter a brand.', sk_brand_dup: 'This brand already exists.',
+    sk_total: 'Total samples', sk_all: 'All', sk_brand: 'Brand', sk_need_brand: 'rows without a Brand (uploaded in All view)', sk_up_all_confirm: 'Replace stock of the brands in this file with the file. Continue?', sk_pick2: 'Pick a brand to see only that brand. In All view, type the brand when adding a row.', sk_rows: 'rows', sk_ship: 'To be shipped', sk_brands: 'Brands',
+    sk_lock_note: 'Locked by brand password', sk_nobrand: 'No brands yet — start with [+ Add brand].',
+    sk_pick: 'Pick a brand above and enter its password to view and edit its sample stock.',
+    sk_search: 'Search name / style no. / type / location', sk_upload: 'Upload Excel', sk_download: 'Download Excel',
+    sk_chpw: 'Change password', sk_lock: 'Lock', sk_keep: 'In stock', sk_shipst: 'To ship', sk_done: 'Shipped',
+    sk_name: 'Style name', sk_style: 'Style no.', sk_qty: "Q'ty", sk_type: 'Sample type', sk_loc: 'Location', sk_status: 'Status',
+    sk_photo: 'Photo', sk_done_confirm: 'Marking as shipped removes it from the list. Continue?',
+    sk_del_confirm: 'Delete this row?', sk_del: 'Delete', sk_pw_changed: 'Password changed.',
+    sk_up_none: 'No readable rows. Check the headers (Style name / Style no. / Q\'ty / Sample type / Location).',
+    sk_up_confirm: 'Replace this brand\'s stock with the file. Continue?', sk_excluded: 'excluded',
     clr_red: 'Red text', clr_black: 'Black text', mark_manual: '(marked manually)',
     c_brand: 'Brand', c_season: 'Season', c_stage: 'Stage', c_xf: 'XF date', c_hb: 'HB', c_slg: 'SLG',
     c_ws: 'W/S pass date', c_mtrl: 'Material sched.', c_status: 'Status', c_remark: 'Remarks',
@@ -412,7 +479,7 @@ const I18N = {
   },
   vi: {
     title: 'Bảng theo dõi mẫu JSV', proto: 'Bản thử',
-    tab_sales: 'Kế hoạch mẫu (Kinh doanh)', tab_dev: 'Tình trạng phòng mẫu', tab_cost: 'Tình trạng costing',
+    tab_sales: 'Kế hoạch mẫu (Kinh doanh)', tab_dev: 'Tình trạng phòng mẫu (Tổng hợp)', tab_cost: 'Tình trạng costing (Tổng hợp)',
     mode: 'Chế độ', mode_sales: 'Kinh doanh (tải lên · sửa · huỷ)', mode_dev: 'Phòng mẫu (xoá cuối cùng)',
     pw_title: 'Chế độ phòng mẫu', pw_msg: 'Nhập mật khẩu phòng mẫu.', pw_ok: 'OK', pw_cancel: 'Huỷ',
     pw_wrong: 'Mật khẩu không đúng.',
@@ -424,6 +491,23 @@ const I18N = {
     b_xls_one: 'Excel (thương hiệu này)', b_xls_all: 'Excel (tất cả)', b_addrow: '+ Thêm dòng',
     b_clrchg: '✓ Xóa đánh dấu thay đổi', clr_confirm: 'Xóa tất cả đánh dấu đỏ của thương hiệu này? (đã kiểm tra xong)',
     c_upd: 'Cập nhật', up_alldone: 'hoàn tất tất cả mẫu',
+    tab_stock: 'Tồn kho mẫu', g_all: 'Tổng hợp', g_pick: 'Chọn nhóm cần tải lên (Others hoặc TPR) ở chip phía trên trước.',
+    sk_setpw: 'Đặt mật khẩu', sk_setpw_msg: 'Thương hiệu này chưa có mật khẩu. Dùng mật khẩu quản trị phòng mẫu để đặt.',
+    sk_master: 'Mật khẩu quản trị (phòng mẫu)', sk_newpw: 'Mật khẩu thương hiệu', sk_newpw2: 'Nhập lại mật khẩu',
+    sk_pw_empty: 'Nhập mật khẩu.', sk_pw_mismatch: 'Hai mật khẩu không khớp.',
+    sk_enter_msg: 'Nhập mật khẩu thương hiệu.', sk_pw: 'Mật khẩu',
+    sk_addbrand: '+ Thêm thương hiệu', sk_addbrand_msg: 'Xác nhận quản trị rồi đăng ký thương hiệu và mật khẩu.',
+    sk_brand: 'Thương hiệu (viết tắt)', sk_brand_empty: 'Nhập thương hiệu.', sk_brand_dup: 'Thương hiệu đã tồn tại.',
+    sk_total: 'Tổng số mẫu', sk_all: 'Tất cả', sk_brand: 'Thương hiệu', sk_need_brand: 'dòng thiếu Brand (tải lên ở chế độ Tất cả)', sk_up_all_confirm: 'Thay tồn kho các thương hiệu trong file bằng nội dung file. Tiếp tục?', sk_pick2: 'Chọn thương hiệu để chỉ xem thương hiệu đó.', sk_rows: 'dòng', sk_ship: 'Sắp xuất', sk_brands: 'Thương hiệu',
+    sk_lock_note: 'Khóa theo mật khẩu thương hiệu', sk_nobrand: 'Chưa có thương hiệu — bắt đầu với [+ Thêm thương hiệu].',
+    sk_pick: 'Chọn thương hiệu và nhập mật khẩu để xem và sửa tồn kho mẫu.',
+    sk_search: 'Tìm tên / mã style / loại / vị trí', sk_upload: 'Tải Excel lên', sk_download: 'Tải Excel về',
+    sk_chpw: 'Đổi mật khẩu', sk_lock: 'Khóa', sk_keep: 'Lưu kho', sk_shipst: 'Sắp xuất', sk_done: 'Đã xuất',
+    sk_name: 'Tên style', sk_style: 'Mã style', sk_qty: 'SL', sk_type: 'Loại mẫu', sk_loc: 'Vị trí', sk_status: 'Trạng thái',
+    sk_photo: 'Ảnh', sk_done_confirm: 'Đánh dấu đã xuất sẽ xóa khỏi danh sách. Tiếp tục?',
+    sk_del_confirm: 'Xóa dòng này?', sk_del: 'Xóa', sk_pw_changed: 'Đã đổi mật khẩu.',
+    sk_up_none: 'Không đọc được dòng nào. Kiểm tra tiêu đề cột.',
+    sk_up_confirm: 'Thay tồn kho của thương hiệu này bằng nội dung file. Tiếp tục?', sk_excluded: 'bỏ qua',
     clr_red: 'Chữ đỏ', clr_black: 'Chữ đen', mark_manual: '(đánh dấu tay)',
     c_brand: 'Brand', c_season: 'Season', c_stage: 'Stage', c_xf: 'XF date', c_hb: 'HB', c_slg: 'SLG',
     c_ws: 'Ngày giao W/S', c_mtrl: 'Lịch nguyên liệu', c_status: 'Tình trạng', c_remark: 'Ghi chú',
@@ -815,9 +899,24 @@ const UPMETA = D.up_meta || {};   /* 브랜드별 영업 차트 업로드 알림
 let DIRTY_IMPL = null;
 const dirty = (...names) => { if (DIRTY_IMPL) DIRTY_IMPL(...names); };
 const SCORE = D.score || {};
+/* 샘플 재고 현황 (브랜드별 PW) */
+const STOCK = D.stock || [];
+const STOCKMETA = D.stock_meta || {};   /* { brands: { 브랜드: { h: PW해시, at } } } */
 /* 브랜드 약어 */
 const ABBR = { AMAZON: 'AM', BEIS: 'BE', CH: 'CH', GAP: 'GP', GUESS: 'GF', STAUD: 'ST',
-  TOUS: 'TU', STANLEY: 'SN', MEEM: 'ME', QUINCE: 'QN', UGG: 'UG', 'MARC JACOB': 'MJ', KEEK: 'KE', GS: 'GF' };
+  TOUS: 'TU', STANLEY: 'SN', MEEM: 'ME', QUINCE: 'QN', UGG: 'UG', 'MARC JACOB': 'MJ', KEEK: 'KE', GS: 'GF',
+  CO: 'CO', KS: 'KS' };
+/* ---------- 브랜드 그룹: TPR(CO·KS)은 따로 관리, 나머지는 Others ----------
+   행에 grp가 있으면 그 값(업로드한 하부 칩 기준), 없으면(과거 데이터) 브랜드로 판정 */
+const TPR_BR = new Set(['CO', 'KS']);
+const GROUPS = ['OTHERS', 'TPR'];
+const grpOf = x => x.grp || (TPR_BR.has(String(x.brand || '').toUpperCase()) ? 'TPR' : 'OTHERS');
+const inG = (x, g) => g === 'ALL' || grpOf(x) === g;
+const GRP_LABEL = g => g === 'ALL' ? T('g_all') : (g === 'TPR' ? 'TPR' : 'Others');
+function drawGrpBar(id, cur) {
+  el(id).innerHTML = ['ALL', ...GROUPS].map(g =>
+    `<button class="chip grpchip" data-g="${g}" aria-pressed="${g === cur}">${GRP_LABEL(g)}</button>`).join('');
+}
 const AB = b => ABBR[String(b || '').toUpperCase()] || b;
 
 const esc = s => (s == null ? '' : String(s)).replace(/[&<>"]/g, c =>
@@ -1241,9 +1340,30 @@ el('btn-xlsx-one').onclick = () => saveXlsx([sheetFor(curBrand)], AB(curBrand) +
 
 /* ================= 개발실 샘플 현황 ================= */
 E.forEach(e => { if (!e.source) e.source = 'SAMPLE'; });
-const LINES = () => [...new Set(E.map(e => e.line).filter(l => l && l !== 'L?'))]
+let devGrp = 'ALL';                       /* 하부 칩: ALL(통합) / OTHERS / TPR */
+const EG = () => E.filter(e => inG(e, devGrp));
+const PG = () => PEND.filter(p => inG(p, devGrp));
+const LINES = () => [...new Set(EG().map(e => e.line).filter(l => l && l !== 'L?'))]
   .sort((a, b) => (+a.slice(1)) - (+b.slice(1)));
 let curLine = 'ALL', onlyShort = false, curSrc = 'ALL', devQ = '', curStage = 'ALL';
+/* 샘플진행현황(미접수) 파일 집계값 — 그룹별 저장(by), 과거 데이터는 Others로 간주 */
+const pmOne = g => (PENDMETA.by && PENDMETA.by[g]) || (g === 'OTHERS' && !PENDMETA.by ? PENDMETA : {});
+const pmOf = g => {
+  if (g !== 'ALL') return pmOne(g);
+  const out = {};
+  GROUPS.forEach(k => ['total_balance', 'yellow_balance', 'market_balance', 'sample_balance']
+    .forEach(f => { out[f] = (out[f] || 0) + (+pmOne(k)[f] || 0); }));
+  return out;
+};
+el('dev-grp').onclick = ev => {
+  const b = ev.target.closest('[data-g]'); if (!b) return;
+  devGrp = b.dataset.g; curLine = 'ALL'; drawDev();
+};
+/* 통합 보기에서는 업로드 대상(Others/TPR)을 먼저 고르게 함 */
+function grpUploadGuard(logId) {
+  const box = el(logId); box.style.display = 'block';
+  box.innerHTML = `<b style="color:var(--critical)">${esc(T('g_pick'))}</b>`;
+}
 
 /* 완료 판정·단계 분류: CUTTING/SEWING만 표시 */
 const isDate = v => /^\d{4}-\d{2}-\d{2}/.test(String(v || ''));
@@ -1265,12 +1385,13 @@ el('dev-search').oninput = e => { devQ = e.target.value.trim().toLowerCase(); dr
 /* 브랜드 이름/약어를 그대로 검색하면 해당 브랜드만 필터 (스타일명 부분일치 혼입 방지) */
 const BR_ALIAS = { GS:'GUESS', GF:'GUESS', GUESS:'GUESS', TU:'TOUS', TOUS:'TOUS', ST:'STAUD', STAUD:'STAUD',
   BE:'BEIS', BEIS:'BEIS', SN:'STANLEY', STANLEY:'STANLEY', CH:'CH', COACH:'CH', AM:'AMAZON', AMAZON:'AMAZON',
-  ME:'MEEM', MEEM:'MEEM', QN:'QUINCE', QU:'QUINCE', QUINCE:'QUINCE', UG:'UGG', UGG:'UGG', GAP:'GAP',
-  KE:'KEEK', KEEK:'KEEK', MJ:'MARC JACOB' };
+  ME:'MEEM', MEEM:'MEEM', QN:'QUINCE', QU:'QUINCE', QUINCE:'QUINCE', UG:'UGG', UGG:'UGG', GAP:'GP', GP:'GP',
+  KE:'KEEK', KEEK:'KEEK', MJ:'MARC JACOB', CO:'CO', KS:'KS', TPR:'TPR' };
 const brandQ = q => BR_ALIAS[String(q || '').trim().toUpperCase()] || null;
 const hit = (e, q) => {
   if (!q) return true;
   const b = brandQ(q);
+  if (b === 'TPR') return grpOf(e) === 'TPR';
   if (b) return e.brand === b;
   return [e.brand, e.style, e.pattern, e.mk_style, e.group, e.color, e.season, e.sample_type]
     .some(v => String(v || '').toLowerCase().includes(q));
@@ -1278,17 +1399,28 @@ const hit = (e, q) => {
 
 function drawDev() {
   if (!['ALL', 'CUT', 'SEW', 'WAIT'].includes(curStage)) curStage = 'ALL';
+  drawGrpBar('dev-grp', devGrp);
   el('dev-search').placeholder = T('search_ph');
-  el('btn-dev-upload').textContent = T('b_dev_upload');
-  el('btn-dev-upload').title = T('up_hint_dev');
+  const ub = el('btn-dev-upload');
+  ub.textContent = T('b_dev_upload') + (devGrp === 'ALL' ? '' : ' · ' + GRP_LABEL(devGrp));
+  ub.title = devGrp === 'ALL' ? T('g_pick') : T('up_hint_dev');
+  if (devGrp === 'ALL') { ub.removeAttribute('for'); ub.onclick = () => grpUploadGuard('dev-log'); }
+  else { ub.setAttribute('for', 'dev-file'); ub.onclick = null; }
 
   const SRC = { ALL: T('s_all'), MARKET: T('s_market'), SAMPLE: T('s_sample'), PENDING: T('s_pending') };
   const qsum = list => list.reduce((s, e) => s + (e.qty_n || 0), 0);
+  const PGL = PG();
+  const pendSum = list => list.reduce((s, p2) => s + p2.balance_n, 0);
   /* 완료 건 제외: FINISHED 날짜 경과·DONE·잔량 0 행은 대시보드에서 숨김 (CUT/SEW만 표시) */
-  const ACT = E.filter(activeDev);
+  const ACT = EG().filter(activeDev);
+  /* 그룹별 전체: 샘플진행현황 파일 총잔량 우선, 없으면 진행 행 + 미접수 합 */
+  const grpTotal = g => pmOne(g).total_balance ||
+    (qsum(ACT.filter(e => grpOf(e) === g)) + pendSum(PGL.filter(p => grpOf(p) === g)));
+  const totalAllG = devGrp === 'ALL' ? GROUPS.reduce((s, g) => s + grpTotal(g), 0) : grpTotal(devGrp);
+  const yelG = pmOf(devGrp).yellow_balance || pendSum(PGL);
   /* 칩 수량 — 전체·미접수: 샘플진행현황 잔량 / 마켓: 파일 잔량(Balance) 합 / 샘플: RECAP Q'ty 합 */
-  const qty = k => k === 'PENDING' ? (PENDMETA.yellow_balance || PEND.reduce((s, p2) => s + p2.balance_n, 0))
-    : k === 'ALL' ? (PENDMETA.total_balance || qsum(ACT) + PEND.reduce((s, p2) => s + p2.balance_n, 0))
+  const qty = k => k === 'PENDING' ? yelG
+    : k === 'ALL' ? totalAllG
     : qsum(ACT.filter(e => e.source === k));
   el('src-chips').innerHTML = ['ALL', 'MARKET', 'SAMPLE', 'PENDING'].map(k =>
     `<button class="chip" data-s="${k}" aria-pressed="${k === curSrc}">${SRC[k]}
@@ -1302,10 +1434,10 @@ function drawDev() {
   if (curStage !== 'ALL') rows = rows.filter(e => stageOf(e) === curStage);
   if (onlyShort) rows = rows.filter(e => e.shortage);
 
-  const pendBal = PEND.reduce((s, p2) => s + p2.balance_n, 0);
-  const totalAll = curSrc === 'ALL'
-    ? (PENDMETA.total_balance || scope.reduce((s, e) => s + e.qty_n, 0) + pendBal)
-    : scope.reduce((s, e) => s + e.qty_n, 0);
+  const pendBal = pendSum(PGL);
+  const totalAll = curSrc === 'ALL' && !devQ
+    ? totalAllG
+    : scope.reduce((s, e) => s + e.qty_n, 0) + (curSrc === 'ALL' ? pendBal : 0);
   el('dev-tiles').innerHTML =
     tile(T('d_qty'), totalAll.toLocaleString() + ' pcs',
          (curSrc === 'ALL' ? T('s_pending') + ' ' + pendBal.toLocaleString() + ' ' + T('incl') : SRC[curSrc]), 'teal') +
@@ -1335,7 +1467,7 @@ function drawDev() {
           <button class="btn ghost" id="btn-shortage">${onlyShort ? T('b_all') : T('f_short_only')}</button>
         </div>
         <div class="card">
-          <h2>${SRC[curSrc]} — ${curLine === 'ALL' ? T('f_line_all') : 'LINE ' + curLine.slice(1)} (${rows.length})</h2>
+          <h2>${devGrp !== 'ALL' ? GRP_LABEL(devGrp) + ' · ' : ''}${SRC[curSrc]} — ${curLine === 'ALL' ? T('f_line_all') : 'LINE ' + curLine.slice(1)} (${rows.length})</h2>
           <div class="tw"><table id="t-dev"></table></div>
         </div>
       </div>
@@ -1349,7 +1481,7 @@ function drawDev() {
         <span class="small muted"> ${(k === 'ALL' ? scope : scope.filter(e => stageOf(e) === k))
           .reduce((s, e) => s + (e.qty_n || 0), 0).toLocaleString()}</span></button>`).join('') +
     (curSrc === 'ALL' ? `<button class="chip" data-gopend="1">${T('s_pending')}
-        <span class="small muted"> ${(PENDMETA.yellow_balance || PEND.reduce((s, p2) => s + p2.balance_n, 0)).toLocaleString()}</span></button>` : '');
+        <span class="small muted"> ${yelG.toLocaleString()}</span></button>` : '');
   el('stage-chips').onclick = ev => {
     const g = ev.target.closest('[data-gopend]');
     if (g) { curSrc = 'PENDING'; drawDev(); return; }
@@ -1422,7 +1554,7 @@ const lastDateOf = str => {
 const expDue = p => lastDateOf(p.exp);
 function drawPending() {
   const bq = brandQ(devQ);
-  const rows = PEND.filter(p => !devQ || (bq ? p.brand === bq :
+  const rows = PG().filter(p => !devQ || (bq ? (bq === 'TPR' ? grpOf(p) === 'TPR' : p.brand === bq) :
     [p.brand, p.style, p.group, p.gubun, p.pattern].some(v => String(v || '').toLowerCase().includes(devQ))));
   const byBrand = {};
   rows.forEach(p => { byBrand[p.brand] = (byBrand[p.brand] || 0) + p.balance_n; });
@@ -1486,26 +1618,38 @@ el('src-chips').onclick = e => {
 };
 
 /* ================= 원가 현황 ================= */
-let costBrand = 'ALL', costState = 'ALL', costQ = '';
+let costBrand = 'ALL', costState = 'ALL', costQ = '', costGrp = 'ALL';
 el('cost-search').oninput = e => { costQ = e.target.value.trim().toLowerCase(); drawCost(); };
 el('cost-brand').onchange = e => { costBrand = e.target.value; drawCost(); };
+el('cost-grp').onclick = ev => {
+  const b = ev.target.closest('[data-g]'); if (!b) return;
+  costGrp = b.dataset.g; costBrand = 'ALL'; drawCost();
+};
 
 function drawCost() {
+  drawGrpBar('cost-grp', costGrp);
   el('cost-lbl').textContent = T('cost_brand');
   el('cost-search').placeholder = T('search_ph');
-  const brands = [...new Set(COST.map(c => c.brand))].sort();
-  el('btn-cost-upload').textContent = T('b_cost_upload');
+  const CG = COST.filter(c => inG(c, costGrp));
+  const brands = [...new Set(CG.map(c => c.brand))].sort();
+  if (costBrand !== 'ALL' && !brands.includes(costBrand)) costBrand = 'ALL';
+  const ub = el('btn-cost-upload');
+  ub.textContent = T('b_cost_upload') + (costGrp === 'ALL' ? '' : ' · ' + GRP_LABEL(costGrp));
+  ub.title = costGrp === 'ALL' ? T('g_pick') : '';
+  if (costGrp === 'ALL') { ub.removeAttribute('for'); ub.onclick = () => grpUploadGuard('cost-log'); }
+  else { ub.setAttribute('for', 'cost-file'); ub.onclick = null; }
   el('cost-brand').innerHTML = `<option value="ALL">${T('cost_all')}</option>` +
-    brands.map(b => `<option value="${esc(b)}" ${b === costBrand ? 'selected' : ''}>${esc(AB(b))} (${COST.filter(c => c.brand === b).length.toLocaleString()})</option>`).join('');
+    brands.map(b => `<option value="${esc(b)}" ${b === costBrand ? 'selected' : ''}>${esc(AB(b))} (${CG.filter(c => c.brand === b).length.toLocaleString()})</option>`).join('');
 
   const cbq = brandQ(costQ);
-  const scope = COST.filter(c => (costBrand === 'ALL' || c.brand === costBrand) &&
-    (!costQ || (cbq ? c.brand === cbq :
+  const scope = CG.filter(c => (costBrand === 'ALL' || c.brand === costBrand) &&
+    (!costQ || (cbq ? (cbq === 'TPR' ? grpOf(c) === 'TPR' : c.brand === cbq) :
       [c.brand, c.style, c.pattern, c.group, c.owner].some(v => String(v || '').toLowerCase().includes(costQ)))));
 
   el('cost-chips').innerHTML = '';
   el('cost-tiles').innerHTML =
-    tile(T('cost_total'), scope.length.toLocaleString(), costBrand === 'ALL' ? T('cost_all') : AB(costBrand), 'blue');
+    tile(T('cost_total'), scope.length.toLocaleString(),
+      (costGrp !== 'ALL' ? GRP_LABEL(costGrp) + ' · ' : '') + (costBrand === 'ALL' ? T('cost_all') : AB(costBrand)), 'blue');
 
   const rows = scope.slice(0, 500);
   const COLS = [T('cw_date'), T('cw_buyer'), T('cw_group'), T('cw_style'), T('cw_pattern'),
@@ -1643,6 +1787,7 @@ function renderAll() {
   el('tab-dev').textContent = T('tab_dev');
   el('tab-cost').textContent = T('tab_cost');
   el('tab-score').textContent = T('tab_score');
+  el('tab-stock').textContent = T('tab_stock');
   el('lbl-lang').textContent = LANG === 'ko' ? '언어' : (LANG === 'en' ? 'Language' : 'Ngôn ngữ');
   el('lbl-mode').textContent = T('mode');
   el('role-select').options[0].textContent = T('mode_sales');
@@ -1652,12 +1797,13 @@ function renderAll() {
   el('pw-ok').textContent = T('pw_ok');
   el('pw-cancel').textContent = T('pw_cancel');
   drawChips(); drawSales(); drawDev(); drawCost(); drawScore();
+  if (window.STOCK_READY) drawStock();     /* 재고 모듈(stock.js)은 이 파일 뒤에 로드됨 */
 }
 renderAll();
 
 /* ---------- 엑셀 업로드 → Sample Plan 반영 ---------- */
 /* GAP은 내부명도 'GP' 사용 — 과거 배포본에 남아 있는 'GAP' 행 자동삭제 코드의 영향권 밖으로 */
-const BR_CODE = { GAP:'GP', GP:'GP', BE:'BEIS', BEIS:'BEIS', UG:'UGG', UGG:'UGG', ST:'STAUD', STAUD:'STAUD',
+const BR_CODE = { GAP:'GP', GP:'GP', CO:'CO', KS:'KS', BE:'BEIS', BEIS:'BEIS', UG:'UGG', UGG:'UGG', ST:'STAUD', STAUD:'STAUD',
   AM:'AMAZON', AMAZON:'AMAZON', CH:'CH', ME:'MEEM', MEEM:'MEEM', GF:'GUESS', GS:'GUESS', GUESS:'GUESS',
   TU:'TOUS', TOUS:'TOUS', SN:'STANLEY', STANLEY:'STANLEY', QN:'QUINCE', QUINCE:'QUINCE' };
 
@@ -1942,6 +2088,7 @@ bindDrop('p-cost', files => {
 /* ---------- 개발실 파일 업로드 (관리자) ---------- */
 const DEV_FIELD = h => {
   const t = (h || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  if (/^brand$|^buyer$/.test(t)) return 'brand';
   if (/request/.test(t)) return 'req_date';
   if (/in char/.test(t)) return 'in_charge';
   if (/sample type/.test(t)) return 'sample_type';
@@ -1964,7 +2111,7 @@ const DEV_FIELD = h => {
   if (/^line/.test(t)) return 'line';
   return null;
 };
-const PFX = [['GAP','GP'],['GP','GP'],['GF','GUESS'],['GS','GUESS'],['ST','STAUD'],['CH','CH'],['TU','TOUS'],['AM','AMAZON'],
+const PFX = [['GAP','GP'],['GP','GP'],['CO','CO'],['KS','KS'],['GF','GUESS'],['GS','GUESS'],['ST','STAUD'],['CH','CH'],['TU','TOUS'],['AM','AMAZON'],
              ['BE','BEIS'],['SN','STANLEY'],['ME','MEEM'],['KE','KEEK'],['QU','QUINCE'],
              ['MJ','MARC JACOB'],['UG','UGG']];
 
@@ -2031,8 +2178,16 @@ function devSheetToRecords(sheetName, rows, imgs) {
     if (!e.group && last) e.group = last.group;
     if (!e.style && last) e.style = last.style;
     const s = (e.style || '').toUpperCase();
-    e.brand = (PFX.find(p => s.startsWith(p[0])) || [])[1] ||
-      (/TOUS/i.test(e.group) ? 'TOUS' : (last ? last.brand : 'ETC'));
+    const bc = String(g('brand') || '').toUpperCase().trim();
+    if (UP_GRP === 'TPR') {
+      /* TPR 파일: CO·KS만 인정 (브랜드 칸 → 스타일 접두어 → 윗행) — 다른 브랜드로 오인식 방지 */
+      const tp = TPR_BR.has(bc) ? bc : (s.startsWith('KS') ? 'KS' : (s.startsWith('CO') ? 'CO' : ''));
+      e.brand = tp || (last ? last.brand : 'TPR');
+    } else {
+      e.brand = (bc && (BR_CODE[bc] || bc)) || (PFX.find(p => s.startsWith(p[0])) || [])[1] ||
+        (/TOUS/i.test(e.group) ? 'TOUS' : (last ? last.brand : 'ETC'));
+    }
+    e.grp = UP_GRP || grpOf(e);
     e.qty_n = +(String(e.qty).split('->').pop().replace(/[^0-9]/g, '')) || 0;
     const stages = [['CUT', e.cut], ['PAINTING', e.painting], ['SEWING', e.sewing], ['FINISHED', e.finished]];
     const planned = stages.filter(s2 => s2[1]);
@@ -2081,7 +2236,12 @@ function dedupeMarket() {
   }
   return removed;
 }
+/* 업로드 대상 그룹 (Others / TPR) — 하부 칩에서 고른 값. 통합 보기에서는 업로드 불가 */
+var UP_GRP = '';
 async function handleDevUpload(fileList) {
+  if (devGrp === 'ALL') { grpUploadGuard('dev-log'); return; }
+  const G = devGrp;
+  UP_GRP = G;
   const box = el('dev-log'); box.style.display = 'block';
   box.innerHTML = '<span class="muted">읽는 중…</span>';
   try {
@@ -2098,11 +2258,20 @@ async function handleDevUpload(fileList) {
         const pend = []; let pTot = 0, pMk = 0, pSp = 0;
         sheets.forEach(s => { const got = pendingFromSheet(s); pTot += got.totBal || 0; pMk += got.mkBal || 0; pSp += got.spBal || 0; got.forEach(p => pend.push(p)); });
         if (pend.length) {
-          PEND.length = 0; pend.forEach(p => PEND.push(p));
-          PENDMETA.total_balance = pTot;
-          PENDMETA.market_balance = pMk;
-          PENDMETA.sample_balance = pSp;
-          PENDMETA.yellow_balance = pend.reduce((s2, p2) => s2 + p2.balance_n, 0);
+          /* 이 그룹(Others/TPR)의 미접수 행만 교체 — 다른 그룹 파일 내용은 유지 */
+          for (let i = PEND.length - 1; i >= 0; i--) if (grpOf(PEND[i]) === G) PEND.splice(i, 1);
+          pend.forEach(p => { p.grp = G; p.id = G[0] + p.id; PEND.push(p); });
+          if (!PENDMETA.by) {                     /* 과거 단일 집계값은 Others 것으로 이관 */
+            PENDMETA.by = { OTHERS: { total_balance: +PENDMETA.total_balance || 0,
+              market_balance: +PENDMETA.market_balance || 0, sample_balance: +PENDMETA.sample_balance || 0,
+              yellow_balance: +PENDMETA.yellow_balance || 0 } };
+          }
+          PENDMETA.by[G] = { total_balance: pTot, market_balance: pMk, sample_balance: pSp,
+            yellow_balance: pend.reduce((s2, p2) => s2 + p2.balance_n, 0) };
+          /* 최상위 값 = 그룹 합계 (구버전 화면 호환) */
+          ['total_balance', 'market_balance', 'sample_balance', 'yellow_balance'].forEach(f => {
+            PENDMETA[f] = GROUPS.reduce((s3, k) => s3 + (+((PENDMETA.by[k] || {})[f]) || 0), 0);
+          });
           pendN += pend.length; files++;
           drawDev();
           continue;
@@ -2110,7 +2279,7 @@ async function handleDevUpload(fileList) {
       }
       let mkScanned = 0;
       if (!recs.length) {                       /* SAMPLE RECAP 양식이 아니면 마켓 샘플 차트로 해석 */
-        let brand = BRAND_FROM_NAME(file.name);
+        let brand = G === 'TPR' ? TPR_FROM_NAME(file.name) : BRAND_FROM_NAME(file.name);
         const name = file.name.replace(/\.xlsx$/i, '');
         const parseAll = (b) => {
           const out = []; let scanned = 0; const cov2 = new Set();
@@ -2128,7 +2297,8 @@ async function handleDevUpload(fileList) {
         got1.out.forEach(r => {
           const s2 = String(r.pattern || r.style || '').toUpperCase().trim();
           const hit2 = PFX.find(pp => s2.startsWith(pp[0]));
-          if (hit2) vote[hit2[1]] = (vote[hit2[1]] || 0) + 1;
+          /* TPR 업로드는 CO·KS 중에서만 판정 */
+          if (hit2 && (G !== 'TPR' || TPR_BR.has(hit2[1]))) vote[hit2[1]] = (vote[hit2[1]] || 0) + 1;
         });
         const win = Object.entries(vote).sort((a, b) => b[1] - a[1])[0];
         if (win && win[1] >= got1.out.length / 2 && win[0] !== brand) {
@@ -2170,8 +2340,9 @@ async function handleDevUpload(fileList) {
           oldPh[sk + '|' + String(x.color || '').toUpperCase()] = x.photo;
           if (!oldPh[sk]) oldPh[sk] = x.photo;
         });
+        /* 이 그룹(Others/TPR)의 RECAP 유래 행만 교체 */
         for (let i = E.length - 1; i >= 0; i--)
-          if (!E[i].src_name) E.splice(i, 1);
+          if (!E[i].src_name && grpOf(E[i]) === G) E.splice(i, 1);
         recs.forEach(r => {
           if (r.photo) return;
           const sk = (r.line || '') + '|' + String(r.style || '').toUpperCase();
@@ -2182,6 +2353,7 @@ async function handleDevUpload(fileList) {
       const MKRE = /마켓|MKT|MARKET|\bSMS\b|\bSALES\b/i;
       recs.forEach((r, i) => {
         r.id = 'X' + Date.now().toString(36) + i;
+        r.grp = G;
         r.source = src === 'MARKET' ? 'MARKET'
           : (MKRE.test([r.sample_type, r.division].join(' ')) ? 'MARKET' : 'SAMPLE');
         E.push(r);
@@ -2193,7 +2365,7 @@ async function handleDevUpload(fileList) {
     drawDev();
     if (added) dirty('execs', 'mk_cover');
     if (pendN) dirty('pending', 'pending_meta');
-    box.innerHTML = `<b>✔ OK</b> — ${[...srcs].map(s => s === 'MARKET' ? T('s_market') : T('s_sample')).join(', ') || T('s_pending')} ·
+    box.innerHTML = `<b>✔ OK</b> — ${GRP_LABEL(G)} · ${[...srcs].map(s => s === 'MARKET' ? T('s_market') : T('s_sample')).join(', ') || T('s_pending')} ·
       ${pendN ? `<b>${T('s_pending')} ${pendN}</b> · ` : ''}
       <b>${added}</b>행 반영${photoN ? ` · 사진 <b>${photoN}</b>장 자동 추출` : ''}${deduped ? ` · 중복 ${deduped}행 제외` : ''} (같은 브랜드의 기존 데이터는 교체)
       ${xlsWarn ? '<br><span style="color:var(--critical)">⚠ .xls 파일은 브라우저에서 읽을 수 없습니다 — 엑셀에서 [다른 이름으로 저장 → .xlsx]로 저장한 뒤 다시 올려주세요. (샘플 펜딩/생산계획서 파일)</span>' : ''}`;
@@ -2232,6 +2404,12 @@ const mkField = h => {
   const t = (h || '').replace(/\s+/g, ' ').trim().toLowerCase();
   const hit = MK_FIELD.find(([, re]) => re.test(t));
   return hit ? hit[0] : null;
+};
+const TPR_FROM_NAME = n => {
+  const u = n.toUpperCase();
+  if (/KATE\s*SPADE|(^|[^A-Z])KS([^A-Z]|$)/.test(u)) return 'KS';
+  if (/COACH|(^|[^A-Z])CO([^A-Z]|$)/.test(u)) return 'CO';
+  return 'TPR';
 };
 const BRAND_FROM_NAME = n => {
   const u = n.toUpperCase();
@@ -2325,7 +2503,7 @@ function marketSheetToRecords(sheet, brand, srcName) {
 const YELLOW = c => /^FF(FF|F[0-9A-F])00$|^FFFF[0-9A-F]{2}$|^FFF[0-9A-F]{3}$/.test(c) ||
   ['FFFF00','FFFF99','FFFFCC','FFF200','FFEB9C','FFFFA6'].includes(c);
 const PB = { TU:'TOUS', ST:'STAUD', GS:'GUESS', GF:'GUESS', AM:'AMAZON', BE:'BEIS',
-             CH:'CH', SN:'STANLEY', ME:'MEEM', QN:'QUINCE', UG:'UGG', GAP:'GAP' };
+             CH:'CH', SN:'STANLEY', ME:'MEEM', QN:'QUINCE', UG:'UGG', GAP:'GP', GP:'GP', CO:'CO', KS:'KS' };
 function pendingFromSheet(sheet) {
   const rows = sheet.rows;
   let hi = -1;
@@ -2381,7 +2559,7 @@ function pendingFromSheet(sheet) {
 /* ---------- 원가(COSTING PENDING) 업로드 ---------- */
 const CB = { GUESS:'GUESS', TOUS:'TOUS', CH:'CH', ST:'STAUD', STAUD:'STAUD', AMAZON:'AMAZON',
   AM:'AMAZON', BEIS:'BEIS', BE:'BEIS', STANLEY:'STANLEY', SN:'STANLEY', MEEM:'MEEM',
-  UGG:'UGG', QUINCE:'QUINCE', KEEK:'KEEK', GAP:'GAP' };
+  UGG:'UGG', QUINCE:'QUINCE', KEEK:'KEEK', GAP:'GP', GP:'GP', CO:'CO', KS:'KS' };
 function costingFromSheet(sheet) {
   const rows = sheet.rows;
   let hi = -1;
@@ -2419,6 +2597,8 @@ function costingFromSheet(sheet) {
   return out;
 }
 async function handleCostUpload(fileList) {
+  if (costGrp === 'ALL') { grpUploadGuard('cost-log'); return; }
+  const G = costGrp;
   const box = el('cost-log'); box.style.display = 'block';
   box.innerHTML = '<span class="muted">…</span>';
   try {
@@ -2432,15 +2612,19 @@ async function handleCostUpload(fileList) {
       /* 완료 예정일 오름차순 (빈 값은 맨 뒤) */
       recs.sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999') ||
         (a.req_date || a.ws_date || '').localeCompare(b.req_date || b.ws_date || ''));
-      COST.length = 0; recs.forEach(r => COST.push(r));
+      /* 이 그룹(Others/TPR)의 원가 행만 교체 */
+      for (let i = COST.length - 1; i >= 0; i--) if (grpOf(COST[i]) === G) COST.splice(i, 1);
+      recs.forEach(r => { r.grp = G; r.id = G[0] + r.id; COST.push(r); });
+      COST.sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999') ||
+        (a.req_date || a.ws_date || '').localeCompare(b.req_date || b.ws_date || ''));
       n += recs.length;
     }
     drawCost();
     if (n) dirty('costing');
-    box.innerHTML = `<b>✔ OK</b> — COSTING PENDING <b>${n}</b>`;
+    box.innerHTML = `<b>✔ OK</b> — ${GRP_LABEL(G)} · COSTING PENDING <b>${n}</b>`;
   } catch (err) { box.innerHTML = '<b style="color:var(--critical)">' + esc(err.message) + '</b>'; }
 }
-el('btn-cost-upload').onclick = () => el('cost-file').click();
+/* 원가 업로드 버튼은 label(for="cost-file") — 파일 선택 창을 브라우저 기본 동작으로 엶 */
 el('cost-file').onchange = e => { handleCostUpload([...e.target.files]); e.target.value = ''; };
 
 /* ---------- 바이어별 작업 분포도 (SCORE.xlsx) ---------- */
@@ -2521,6 +2705,224 @@ bindDrop('p-score', files => {
   handleScoreUpload(files);
 });
 
+/* ================= 샘플 재고 현황 =================
+   기본 틀: 맨 위 합계(총 샘플 수량 · 출고 예정 수량) → 브랜드 칩(전체 + 브랜드별) → 목록
+   - 목록: 사진/스케치 · 이름(Style name) · 스타일 번호 · 수량 · 샘플타입 · 위치 · 상태
+   - 상태: 보관 / 출고예정 / 출고완료 → 출고완료를 고르면 목록에서 삭제
+   - 직접 등록(행 추가)·수정·삭제, 엑셀 업로드/다운로드 */
+var stockBrand = 'ALL', stockQ = '', stockPhotoRow = null;
+
+const skRows = b => STOCK.filter(r => b === 'ALL' || r.brand === b);
+const skQty = list => list.reduce((s, r) => s + (+r.qty || 0), 0);
+const skNum = v => { const m = String(v ?? '').replace(/,/g, '').match(/\d+/); return m ? +m[0] : 0; };
+/* 브랜드 약자 통일: 영업 차트 이름(GUESS 등)이나 약자(GF) 어느 쪽으로 써도 같은 칩으로 */
+const skBr = v => {
+  const u = String(v || '').trim().toUpperCase();
+  if (!u) return '';
+  const full = (typeof BR_ALIAS !== 'undefined' && BR_ALIAS[u]) || u;
+  return AB(full) || u;
+};
+/* 칩: 영업 차트 브랜드 + CO·KS + 재고에 있는 브랜드 (등록 전에도 고를 수 있게) */
+const skBrands = () => [...new Set([...BRANDS.map(AB), 'CO', 'KS', ...STOCK.map(r => r.brand)])]
+  .filter(Boolean).sort((a, b) => a.localeCompare(b));
+
+el('stock-brands').onclick = e => {
+  const c = e.target.closest('[data-skb]'); if (!c) return;
+  stockBrand = c.dataset.skb; stockQ = ''; drawStock();
+};
+
+function drawStock() {
+  const all = STOCK;
+  const ship = all.filter(r => r.status === 'SHIP');
+  const brands = skBrands();
+  if (stockBrand !== 'ALL' && !brands.includes(stockBrand)) stockBrand = 'ALL';
+  el('stock-tiles').innerHTML =
+    tile(T('sk_total'), skQty(all).toLocaleString() + ' pcs', all.length.toLocaleString() + ' ' + T('sk_rows'), 'blue') +
+    tile(T('sk_ship'), skQty(ship).toLocaleString() + ' pcs', ship.length.toLocaleString() + ' ' + T('sk_rows'), 'amber') +
+    tile(T('sk_brands'), new Set(all.map(r => r.brand)).size, brands.filter(b => skRows(b).length)
+      .map(b => b + ' ' + skQty(skRows(b))).join(' · ') || '—', 'teal');
+
+  el('stock-brands').innerHTML = ['ALL', ...brands].map(b => {
+    const n = skQty(skRows(b));
+    return `<button class="chip" data-skb="${esc(b)}" aria-pressed="${b === stockBrand}">
+      ${esc(b === 'ALL' ? T('sk_all') : b)}${n ? `<span class="small muted"> ${n.toLocaleString()}</span>` : ''}</button>`;
+  }).join('');
+
+  const b = stockBrand, isAll = b === 'ALL';
+  const mine = skRows(b);
+  const q = stockQ;
+  const rows = mine.filter(r => !q || [r.brand, r.name, r.style, r.type, r.loc]
+    .some(v => String(v || '').toLowerCase().includes(q)));
+  const sh = mine.filter(r => r.status === 'SHIP');
+  el('stock-body').innerHTML = `
+    <div class="card">
+      <div class="cardhead" style="flex-wrap:wrap;gap:6px">
+        <h2>${esc(isAll ? T('sk_all') : b)} — ${esc(T('tab_stock'))} (${mine.length})</h2>
+        <span class="small muted" style="font-weight:700">${esc(T('sk_total'))} ${skQty(mine).toLocaleString()} pcs ·
+          ${esc(T('sk_ship'))} ${skQty(sh).toLocaleString()} pcs</span>
+        <span class="spacer" style="flex:1"></span>
+        <input class="search" id="stock-search" type="search" style="min-width:200px" placeholder="${esc(T('sk_search'))}" value="${esc(stockQ)}">
+        <button class="btn ghost sm" id="sk-add">${esc(T('b_addrow'))}</button>
+        <label class="btn ghost sm" for="stock-file" style="cursor:pointer">${esc(T('sk_upload'))}</label>
+        <button class="btn ghost sm" id="sk-xls">${esc(T('sk_download'))}</button>
+      </div>
+      ${isAll ? `<div class="small muted" style="padding:0 16px 8px">${esc(T('sk_pick2'))}</div>` : ''}
+      <div class="tw"><table id="t-stock"></table></div>
+    </div>`;
+
+  const ST = { KEEP: T('sk_keep'), SHIP: T('sk_shipst'), DONE: T('sk_done') };
+  const COLS = [...(isAll ? [T('sk_brand')] : []), T('e_photo'), T('sk_name'), T('sk_style'), T('sk_qty'),
+                T('sk_type'), T('sk_loc'), T('sk_status'), ''];
+  const qi = COLS.indexOf(T('sk_qty'));
+  el('t-stock').innerHTML = '<thead><tr>' + COLS.map((c, i) => `<th${i === qi ? ' class="num"' : ''}>${esc(c)}</th>`).join('') +
+    '</tr></thead><tbody>' + rows.map(r => `<tr data-id="${esc(r.id)}"${r.status === 'SHIP' ? ' class="ship"' : ''}>
+      ${isAll ? `<td><input class="cellin" data-f="brand" value="${esc(r.brand)}" style="width:58px;min-width:58px;font-weight:800" list="sk-brand-list"></td>` : ''}
+      <td><div class="skph">${r.photo ? `<img class="photo" src="${r.photo}" data-zoom="${r.photo}" alt="">` : '<div class="nophoto">—</div>'}
+        <button class="btn ghost sk-ph">${esc(T('sk_photo'))}</button></div></td>
+      <td><input class="cellin sk-name" data-f="name" value="${esc(r.name)}"></td>
+      <td><input class="cellin sk-style" data-f="style" value="${esc(r.style)}"></td>
+      <td class="num"><input class="cellin num" data-f="qty" value="${esc(r.qty)}"></td>
+      <td><input class="cellin" data-f="type" value="${esc(r.type)}"></td>
+      <td><input class="cellin" data-f="loc" value="${esc(r.loc)}"></td>
+      <td><select class="cellin" data-f="status">${['KEEP', 'SHIP', 'DONE'].map(k =>
+        `<option value="${k}"${(r.status || 'KEEP') === k ? ' selected' : ''}>${esc(ST[k])}</option>`).join('')}</select></td>
+      <td><button class="rowdel">${esc(T('sk_del'))}</button></td></tr>`).join('') +
+    `<tr class="totrow"><td colspan="${qi}" style="text-align:right">TOTAL</td>
+      <td class="num">${skQty(rows).toLocaleString()}</td><td colspan="${COLS.length - qi - 1}">${esc(T('sk_ship'))} ${skQty(rows.filter(r => r.status === 'SHIP')).toLocaleString()} pcs</td></tr></tbody>` +
+    `<datalist id="sk-brand-list">${brands.map(x => `<option value="${esc(x)}">`).join('')}</datalist>`;
+
+  el('stock-search').oninput = e => {
+    stockQ = e.target.value.trim().toLowerCase();
+    const pos = e.target.selectionStart; drawStock();
+    const s = el('stock-search'); s.focus(); try { s.setSelectionRange(pos, pos); } catch (_) {}
+  };
+  el('sk-add').onclick = () => {
+    const r = { id: 'K' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), brand: isAll ? '' : b,
+      photo: '', name: '', style: '', qty: 0, type: '', loc: '', status: 'KEEP', at: TODAY };
+    STOCK.unshift(r); dirty('stock'); stockQ = ''; drawStock();
+    const inp = el('t-stock').querySelector(`tr[data-id="${r.id}"] [data-f="${isAll ? 'brand' : 'name'}"]`); if (inp) inp.focus();
+  };
+  el('sk-xls').onclick = () => saveXlsx([skSheet(b)], (isAll ? 'ALL' : b) + '_Sample Stock');
+
+  el('t-stock').querySelectorAll('tr[data-id]').forEach(tr => {
+    const row = () => STOCK.find(x => x.id === tr.dataset.id);
+    tr.querySelectorAll('.cellin').forEach(inp => {
+      inp.onchange = () => {
+        const r = row(); if (!r) return;
+        const f = inp.dataset.f;
+        if (f === 'status' && inp.value === 'DONE') {
+          if (!confirm(`${r.name || r.style || ''} — ${T('sk_done_confirm')}`)) { inp.value = r.status || 'KEEP'; return; }
+          const i = STOCK.indexOf(r); if (i >= 0) STOCK.splice(i, 1);
+        } else {
+          r[f] = f === 'qty' ? skNum(inp.value) : (f === 'brand' ? skBr(inp.value) : inp.value.trim());
+          r.at = TODAY;
+        }
+        dirty('stock'); drawStock();
+      };
+    });
+    tr.querySelector('.rowdel').onclick = () => {
+      const r = row(); if (!r) return;
+      if (!confirm(`${r.name || ''} ${r.style || ''} — ${T('sk_del_confirm')}`)) return;
+      const i = STOCK.indexOf(r); if (i >= 0) STOCK.splice(i, 1);
+      dirty('stock'); drawStock();
+    };
+    tr.querySelector('.sk-ph').onclick = () => { stockPhotoRow = tr.dataset.id; el('stock-photo').click(); };
+  });
+  el('t-stock').querySelectorAll('.photo').forEach(img => img.onclick = () => zoom(img.dataset.zoom));
+}
+
+/* 행 사진 등록/교체 */
+el('stock-photo').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  const r = STOCK.find(x => x.id === stockPhotoRow);
+  if (!f || !r) return;
+  const src = await new Promise(res => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.readAsDataURL(f); });
+  r.photo = await shrinkPhoto(src) || src;
+  r.at = TODAY; dirty('stock'); drawStock();
+};
+
+/* ---------- 엑셀 다운로드 (업로드 양식과 같은 열 순서) ---------- */
+function skSheet(b) {
+  const ST = { KEEP: T('sk_keep'), SHIP: T('sk_shipst') };
+  const rows = [['Brand', 'Style name', 'Style No.', "Q'ty", 'Sample type', 'Location', 'Status']
+    .map(c => ({ v: c, s: 1 }))];
+  skRows(b).forEach(r => rows.push([r.brand, r.name, r.style, +r.qty || 0, r.type, r.loc, ST[r.status || 'KEEP']]
+    .map(v => ({ v, s: 2 }))));
+  return { name: (b === 'ALL' ? 'ALL' : b) + ' Stock', cols: [8, 30, 18, 8, 16, 16, 12], rows, headRows: 1 };
+}
+
+/* ---------- 엑셀 업로드 ----------
+   브랜드 칩에서 올리면: 그 브랜드 재고를 파일 내용으로 교체 (파일의 Brand 칸 무시)
+   전체에서 올리면: 파일의 Brand 칸 기준으로, 파일에 있는 브랜드들만 교체 */
+const SK_FIELD = h => {
+  const t = String(h || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  if (!t) return null;
+  if (/^brand|^buyer|브랜드|바이어/.test(t)) return 'brand';
+  if (/photo|sketch|사진|스케치|image/.test(t)) return 'photo';
+  if (/style\s*name|^name$|이름|품명|description/.test(t)) return 'name';
+  if (/style\s*(no|#|number)|스타일\s*(번호|no)|^style$|pattern/.test(t)) return 'style';
+  if (/q'?\.?ty|수량|quantity/.test(t)) return 'qty';
+  if (/sample\s*type|샘플\s*타입|^type$|구분/.test(t)) return 'type';
+  if (/location|위치|^loc/.test(t)) return 'loc';
+  if (/status|상태/.test(t)) return 'status';
+  return null;
+};
+el('stock-file').onchange = async e => {
+  const file = e.target.files[0]; e.target.value = '';
+  if (!file) return;
+  const b = stockBrand, isAll = b === 'ALL';
+  const box = el('stock-log'); box.style.display = 'block'; box.innerHTML = '<span class="muted">…</span>';
+  try {
+    const sheets = await XR.readSheets(await file.arrayBuffer());
+    await shrinkImages(sheets);
+    const out = [];
+    let skipped = 0, noBrand = 0;
+    sheets.forEach(s => {
+      const rows = s.rows; let hi = -1;
+      for (let i = 0; i < Math.min(rows.length, 20); i++)
+        if ((rows[i] || []).filter(c => SK_FIELD(c)).length >= 3) { hi = i; break; }
+      if (hi < 0) return;
+      const map = {};
+      rows[hi].forEach((c, j) => { const k = SK_FIELD(c); if (k && !(k in map)) map[k] = j; });
+      for (let i = hi + 1; i < rows.length; i++) {
+        const row = rows[i] || [];
+        const g = k => (map[k] != null ? String(row[map[k]] || '').trim() : '');
+        if (!(g('name') || g('style'))) continue;
+        if (/^total$/i.test(g('name') || g('style'))) continue;
+        const stRaw = g('status');
+        if (/출고\s*완료|shipped|^done$/i.test(stRaw)) { skipped++; continue; }
+        const br = isAll ? skBr(g('brand')) : b;
+        if (!br) { noBrand++; continue; }
+        out.push({ id: 'K' + Date.now().toString(36) + i + Math.random().toString(36).slice(2, 5), brand: br,
+          photo: (s.images && s.images[i + 1]) || '', name: g('name'), style: g('style'), qty: skNum(g('qty')),
+          type: g('type'), loc: g('loc'), status: /출고\s*예정|ship|out/i.test(stRaw) ? 'SHIP' : 'KEEP', at: TODAY });
+      }
+    });
+    if (!out.length) {
+      box.innerHTML = `<b style="color:var(--critical)">${esc(T('sk_up_none'))}</b>` +
+        (noBrand ? ` · ${esc(T('sk_need_brand'))} ${noBrand}` : '');
+      return;
+    }
+    const targets = [...new Set(out.map(r => r.brand))];
+    const old = STOCK.filter(r => targets.includes(r.brand)).length;
+    if (old && !confirm(`${targets.join(', ')}: ${old} → ${out.length} — ${T(isAll ? 'sk_up_all_confirm' : 'sk_up_confirm')}`)) {
+      box.style.display = 'none'; return;
+    }
+    /* 사진이 없는 행은 같은 브랜드·스타일 번호의 기존 사진 유지 */
+    const oldPh = {};
+    STOCK.forEach(r => { if (r.photo && r.style) oldPh[r.brand + '|' + r.style.toUpperCase()] = r.photo; });
+    out.forEach(r => { if (!r.photo && r.style) r.photo = oldPh[r.brand + '|' + r.style.toUpperCase()] || ''; });
+    for (let i = STOCK.length - 1; i >= 0; i--) if (targets.includes(STOCK[i].brand)) STOCK.splice(i, 1);
+    out.forEach(r => STOCK.push(r));
+    dirty('stock'); stockQ = ''; drawStock();
+    box.innerHTML = `<b>✔ OK</b> — ${esc(targets.join(', '))} · <b>${out.length}</b> ${esc(T('sk_rows'))} · ${skQty(out).toLocaleString()} pcs` +
+      (skipped ? ` · ${esc(T('sk_done'))} ${skipped} ${esc(T('sk_rows'))} ${esc(T('sk_excluded'))}` : '') +
+      (noBrand ? ` · <span style="color:var(--critical)">${esc(T('sk_need_brand'))} ${noBrand} ${esc(T('sk_excluded'))}</span>` : '');
+  } catch (err) { box.innerHTML = '<b style="color:var(--critical)">' + esc(err.message) + '</b>'; }
+};
+
+window.STOCK_READY = true;
+drawStock();
 /* ================= Supabase 동기화 (온라인 빌드 전용) ================= */
 const SB_URL = 'https://tdjvglynvdjxvgbtskki.supabase.co';
 const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkanZnbHludmRqeHZnYnRza2tpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODQ2MTQxMzcsImV4cCI6MjEwMDE5MDEzN30.p5nBDBHkwZ1fB7vkxLoMq-krox_GcuFt8wzTHS0TVDw';
@@ -2536,6 +2938,7 @@ function sbStatus(txt, cls) {
 const SB_SETS = () => ({
   requests: R, execs: E, pending: PEND, costing: COST,
   pending_meta: PENDMETA, score: SCORE, mk_cover: MKCOV, up_meta: UPMETA,
+  stock: STOCK, stock_meta: STOCKMETA,
 });
 
 /* ---- 영업 차트(requests) 병합 저장 ----
@@ -2552,7 +2955,23 @@ function fixDupIds() {
   });
 }
 function snapReq() { fixDupIds(); REQ_BASE = {}; R.forEach(r => { REQ_BASE[r.id] = JSON.stringify(r); }); }
-function mergeReq(server) {
+function mergeReq(server) { return mergeList(R, REQ_BASE, server); }
+/* 샘플 재고도 같은 방식으로 행 단위 병합 (브랜드 담당자들이 동시에 수정해도 서로 안 지워지게) */
+let STOCK_BASE = {}, SKMETA_BASE = {};
+const snapStockFrom = (rows, meta) => {
+  STOCK_BASE = {}; rows.forEach(r => { STOCK_BASE[r.id] = JSON.stringify(r); });
+  SKMETA_BASE = {}; Object.entries((meta.brands || {})).forEach(([k, v]) => { SKMETA_BASE[k] = JSON.stringify(v); });
+};
+function snapStock() { snapStockFrom(STOCK, STOCKMETA); }
+function mergeSkMeta(server) {
+  const sb = Object.assign({}, (server && server.brands) || {});
+  const lb = STOCKMETA.brands || {};
+  Object.keys(lb).forEach(k => { if (JSON.stringify(lb[k]) !== SKMETA_BASE[k]) sb[k] = lb[k]; });   /* 내가 바꾼 브랜드만 */
+  Object.keys(SKMETA_BASE).forEach(k => { if (!(k in lb)) delete sb[k]; });
+  return Object.assign({}, server || {}, STOCKMETA, { brands: sb });
+}
+function mergeList(LIST, BASE, server) {
+  const R = LIST, REQ_BASE = BASE;
   const localBy = {}; R.forEach(r => { localBy[r.id] = r; });
   const seen = new Set(); const out = [];
   server.forEach(s => {
@@ -2596,11 +3015,30 @@ async function sbPush() {
         }
       } catch (e) {}
     }
+    if (names.includes('stock') || names.includes('stock_meta')) {
+      try {
+        const rr = await fetch(SB_URL + '/rest/v1/jsv_datasets?name=in.(stock,stock_meta)&select=name,value', { headers: SB_H });
+        if (rr.ok) {
+          const got = {}; (await rr.json()).forEach(x => { got[x.name] = x.value; });
+          if (names.includes('stock')) {
+            const merged = mergeList(STOCK, STOCK_BASE, got.stock || []);
+            STOCK.length = 0; merged.forEach(x => STOCK.push(x));
+          }
+          if (names.includes('stock_meta')) {
+            const m = mergeSkMeta(got.stock_meta || {});
+            Object.keys(STOCKMETA).forEach(k => delete STOCKMETA[k]); Object.assign(STOCKMETA, m);
+          }
+        }
+      } catch (e) {}
+    }
     const all = SB_SETS();
     /* 전송 '시점'의 깊은 복사본을 보내고, 기준 스냅샷도 그 복사본으로 잡는다.
        (전송 중에 사용자가 입력한 값이 '이미 저장된 것'으로 오인돼 날아가는 것 방지) */
     const pushedReq = names.includes('requests') ? JSON.parse(JSON.stringify(R)) : null;
-    const rows = names.map(n => ({ name: n, value: n === 'requests' ? pushedReq : all[n],
+    const pushedSk = (names.includes('stock') || names.includes('stock_meta'))
+      ? { rows: JSON.parse(JSON.stringify(STOCK)), meta: JSON.parse(JSON.stringify(STOCKMETA)) } : null;
+    const rows = names.map(n => ({ name: n, value: n === 'requests' ? pushedReq
+      : (n === 'stock' ? pushedSk.rows : (n === 'stock_meta' ? pushedSk.meta : all[n])),
       updated_by: ROLE, updated_at: new Date().toISOString() }));
     const r = await fetch(SB_URL + '/rest/v1/jsv_datasets?on_conflict=name', {
       method: 'POST',
@@ -2618,6 +3056,14 @@ async function sbPush() {
         SYNC_DIRTY.add('requests');
         clearTimeout(SYNC_TIMER); SYNC_TIMER = setTimeout(sbPush, 1200);
       }
+    }
+    if (pushedSk) {
+      /* 기준 = 실제로 올라간 재고 내용. 전송 중 바뀐 것은 다음 저장에 포함 */
+      snapStockFrom(pushedSk.rows, pushedSk.meta);
+      if (JSON.stringify(STOCK) !== JSON.stringify(pushedSk.rows)) SYNC_DIRTY.add('stock');
+      if (JSON.stringify(STOCKMETA) !== JSON.stringify(pushedSk.meta)) SYNC_DIRTY.add('stock_meta');
+      if (SYNC_DIRTY.size) { clearTimeout(SYNC_TIMER); SYNC_TIMER = setTimeout(sbPush, 1200); }
+      if (window.STOCK_READY) drawStock();
     }
     if (names.includes('execs'))   /* 시딩용 분할 행 정리 */
       fetch(SB_URL + '/rest/v1/jsv_datasets?name=like.execs:*', { method: 'DELETE', headers: SB_H }).catch(() => {});
@@ -2662,6 +3108,8 @@ async function sbRefresh() {
   putArr(R, D.requests); putArr(E, D.execs); putArr(PEND, D.pending); putArr(COST, D.costing);
   putObj(PENDMETA, D.pending_meta); putObj(SCORE, D.score); putObj(MKCOV, D.mk_cover);
   putObj(UPMETA, D.up_meta);
+  putArr(STOCK, D.stock); putObj(STOCKMETA, D.stock_meta);
+  snapStock();
   E.forEach(e => { if (!e.source) e.source = 'SAMPLE'; });
   snapReq();
   BRANDS.length = 0;
@@ -2681,6 +3129,7 @@ setInterval(async () => {
 }, 45000);
 
 snapReq();   /* 초기 로드 스냅샷 (중복 id 교정 포함) */
+snapStock();
 /* (2026-10의 GAP 행 일회성 정리 코드는 제거됨 — GAP(GP)은 이제 정식 브랜드) */
 renderAll(); /* 교정된 id로 화면 다시 그리기 */
 sbStatus(SYNC_TS ? '동기화됨' : '오프라인 데이터', SYNC_TS ? 'ok' : 'err');
@@ -2707,13 +3156,14 @@ sbStatus(SYNC_TS ? '동기화됨' : '오프라인 데이터', SYNC_TS ? 'ok' : '
     for (const k in chunks) if (!(k in D)) D[k] = [].concat.apply([], chunks[k].filter(Boolean));
     window.__DATA__ = { requests: D.requests || [], execs: D.execs || [], pending: D.pending || [],
       costing: D.costing || [], pending_meta: D.pending_meta || {}, score: D.score || {},
-      mk_cover: D.mk_cover || {}, up_meta: D.up_meta || {} };
+      mk_cover: D.mk_cover || {}, up_meta: D.up_meta || {},
+      stock: D.stock || [], stock_meta: D.stock_meta || {} };
     window.__SYNC_TS__ = ts;
   } catch (e) {
     document.body.insertAdjacentHTML('afterbegin',
       '<div style="background:#fde3e3;color:#b3261e;padding:10px 16px;font-weight:700">서버 연결 실패 (' +
       (e && e.message || e) + ') — 네트워크 확인 후 새로고침해 주세요.</div>');
-    window.__DATA__ = { requests: [], execs: [], pending: [], costing: [], pending_meta: {}, score: {}, mk_cover: {}, up_meta: {} };
+    window.__DATA__ = { requests: [], execs: [], pending: [], costing: [], pending_meta: {}, score: {}, mk_cover: {}, up_meta: {}, stock: [], stock_meta: {} };
     window.__SYNC_TS__ = '';
   }
   const s = document.createElement('script');
