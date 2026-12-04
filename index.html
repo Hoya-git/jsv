@@ -913,6 +913,22 @@ const GROUPS = ['OTHERS', 'TPR'];
 const grpOf = x => x.grp || (TPR_BR.has(String(x.brand || '').toUpperCase()) ? 'TPR' : 'OTHERS');
 const inG = (x, g) => g === 'ALL' || grpOf(x) === g;
 const GRP_LABEL = g => g === 'ALL' ? T('g_all') : (g === 'TPR' ? 'TPR' : 'Others');
+/* 데이터 자가 정리: 브랜드와 그룹이 어긋난 행 교정
+   - CO·KS인데 Others로 들어간 행 → TPR로
+   - TPR로 들어갔지만 CO·KS가 아닌 행(과거 버전에서 TPR 칩에 Others 파일을 올린 잔재) → 삭제
+     (단, TPR 마켓 차트에서 브랜드 판정이 안 된 행 = src_name 있는 행은 유지) */
+function fixGroups() {
+  let n = 0;
+  const isT = x => TPR_BR.has(String(x.brand || '').toUpperCase());
+  [[E, 'execs'], [PEND, 'pending'], [COST, 'costing']].forEach(([L]) => {
+    for (let i = L.length - 1; i >= 0; i--) {
+      const x = L[i];
+      if (x.grp === 'TPR' && !isT(x) && !x.src_name) { L.splice(i, 1); n++; }
+      else if (isT(x) && x.grp !== 'TPR') { x.grp = 'TPR'; n++; }
+    }
+  });
+  return n;
+}
 function drawGrpBar(id, cur) {
   el(id).innerHTML = ['ALL', ...GROUPS].map(g =>
     `<button class="chip grpchip" data-g="${g}" aria-pressed="${g === cur}">${GRP_LABEL(g)}</button>`).join('');
@@ -2247,6 +2263,7 @@ async function handleDevUpload(fileList) {
   const G = devGrp;
   const box = el('dev-log'); box.style.display = 'block';
   box.innerHTML = '<span class="muted">읽는 중…</span>';
+  if (window.SYNC_BEFORE_UPLOAD) await window.SYNC_BEFORE_UPLOAD();   /* 최신 서버 데이터 위에 반영 */
   try {
     let added = 0, photoN = 0, pendN = 0, files = 0, srcs = new Set(), xlsWarn = false;
     const skip = {}; let wrongFile = '';
@@ -2625,6 +2642,7 @@ async function handleCostUpload(fileList) {
   const G = costGrp;
   const box = el('cost-log'); box.style.display = 'block';
   box.innerHTML = '<span class="muted">…</span>';
+  if (window.SYNC_BEFORE_UPLOAD) await window.SYNC_BEFORE_UPLOAD();
   try {
     let n = 0; const cskip = {};
     for (const file of fileList) {
@@ -3137,13 +3155,14 @@ async function sbRefresh() {
   putArr(STOCK, D.stock); putObj(STOCKMETA, D.stock_meta);
   snapStock();
   E.forEach(e => { if (!e.source) e.source = 'SAMPLE'; });
+  if (fixGroups()) dirty('execs', 'pending', 'costing');   /* 다른 PC가 올린 잘못된 그룹 데이터 자동 정리 */
   snapReq();
   BRANDS.length = 0;
   [...new Set(R.map(x => x.brand_full))].sort((x, y) => x.localeCompare(y)).forEach(b => BRANDS.push(b));
   renderAll();
   sbStatus('동기화됨 ' + new Date().toLocaleTimeString().replace(/:\d+$/, ''), 'ok');
 }
-setInterval(async () => {
+async function checkServer() {
   if (SYNC_DIRTY.size || SYNC_BUSY || document.hidden) return;
   const ae = document.activeElement;                       /* 입력 중이면 건드리지 않음 */
   if (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return;
@@ -3152,10 +3171,25 @@ setInterval(async () => {
     const [x] = await r.json();
     if (x && x.updated_at > SYNC_TS) await sbRefresh();
   } catch (e) {}
-}, 45000);
+}
+setInterval(checkServer, 45000);
+/* 다른 탭/창에 있다가 돌아오면 바로 최신 데이터 확인 (오래 열어둔 화면의 예전 데이터로 덮어쓰기 방지) */
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkServer(); });
+/* 파일 업로드 직전: 내 미저장분을 먼저 저장하고, 서버가 더 최신이면 받아온 뒤 업로드 반영 */
+async function syncBeforeUpload() {
+  try {
+    if (SYNC_DIRTY.size) { clearTimeout(SYNC_TIMER); await sbPush(); }
+    for (let i = 0; i < 20 && SYNC_BUSY; i++) await new Promise(r => setTimeout(r, 300));
+    const r = await fetch(SB_URL + '/rest/v1/jsv_datasets?select=updated_at&order=updated_at.desc&limit=1', { headers: SB_H });
+    const [x] = await r.json();
+    if (x && x.updated_at > SYNC_TS && !SYNC_DIRTY.size) await sbRefresh();
+  } catch (e) {}
+}
+window.SYNC_BEFORE_UPLOAD = syncBeforeUpload;
 
 snapReq();   /* 초기 로드 스냅샷 (중복 id 교정 포함) */
 snapStock();
+if (fixGroups()) dirty('execs', 'pending', 'costing');   /* 그룹이 어긋난 과거 데이터 자동 정리 */
 /* (2026-10의 GAP 행 일회성 정리 코드는 제거됨 — GAP(GP)은 이제 정식 브랜드) */
 renderAll(); /* 교정된 id로 화면 다시 그리기 */
 sbStatus(SYNC_TS ? '동기화됨' : '오프라인 데이터', SYNC_TS ? 'ok' : 'err');
