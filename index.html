@@ -578,27 +578,29 @@ const XW = (() => {
     return out;
   }
 
-  /* style ids: 0 기본 / 1 헤더 / 2 본문 / 3 본문+노랑 / 4 빨강글씨 / 5 빨강글씨+노랑 / 6 제목 */
+  /* style ids: 0 기본 / 1 헤더 / 2 본문 / 3 본문+노랑 / 4 빨강글씨 / 5 빨강글씨+노랑 / 6 제목 / 11 취소(빨강 바탕+흰 굵은 취소선) */
   const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-<fonts count="5">
+<fonts count="6">
 <font><sz val="11"/><name val="Calibri"/></font>
 <font><b/><sz val="11"/><name val="Calibri"/></font>
 <font><sz val="11"/><color rgb="FFFF0000"/><b/><name val="Calibri"/></font>
 <font><b/><sz val="13"/><name val="Calibri"/></font>
 <font><sz val="11"/><color rgb="FFFF0000"/><name val="Calibri"/></font>
+<font><b/><strike/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>
 </fonts>
-<fills count="6">
+<fills count="7">
 <fill><patternFill patternType="none"/></fill>
 <fill><patternFill patternType="gray125"/></fill>
 <fill><patternFill patternType="solid"><fgColor rgb="FFEFEFEF"/><bgColor indexed="64"/></patternFill></fill>
 <fill><patternFill patternType="solid"><fgColor rgb="FFFBDEA3"/><bgColor indexed="64"/></patternFill></fill>
 <fill><patternFill patternType="solid"><fgColor rgb="FFF9D5D5"/><bgColor indexed="64"/></patternFill></fill>
 <fill><patternFill patternType="solid"><fgColor rgb="FFD7DBFD"/><bgColor indexed="64"/></patternFill></fill>
+<fill><patternFill patternType="solid"><fgColor rgb="FFE53935"/><bgColor indexed="64"/></patternFill></fill>
 </fills>
 <borders count="2"><border/><border><left style="thin"/><right style="thin"/><top style="thin"/><bottom style="thin"/></border></borders>
 <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-<cellXfs count="11">
+<cellXfs count="12">
 <xf xfId="0" fontId="0" fillId="0" borderId="0"/>
 <xf xfId="0" fontId="1" fillId="2" borderId="1" applyFill="1" applyBorder="1" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
 <xf xfId="0" fontId="0" fillId="0" borderId="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>
@@ -610,6 +612,7 @@ const XW = (() => {
 <xf xfId="0" fontId="2" fillId="4" borderId="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>
 <xf xfId="0" fontId="0" fillId="5" borderId="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>
 <xf xfId="0" fontId="2" fillId="5" borderId="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>
+<xf xfId="0" fontId="5" fillId="6" borderId="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>
 </cellXfs>
 <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
 
@@ -1328,11 +1331,13 @@ function sheetFor(brand) {
   let hb = 0, slg = 0;
   for (const r of list) {
     hb += r.hb; slg += r.slg;
-    const base = r.cancelled ? 7 : (r.received ? 9 : 3);
-    const red  = r.cancelled ? 8 : (r.received ? 10 : 5);
+    /* 취소 행: 화면처럼 한눈에 보이게 — 행 전체 빨간 바탕 + 흰 굵은 글씨 + 취소선 (style 11) */
+    const base = r.cancelled ? 11 : (r.received ? 9 : 3);
+    const red  = r.cancelled ? 11 : (r.received ? 10 : 5);
     const sty = f => (r.changes[f] ? red : base);
-    /* Remark는 사용자가 쓴 내용 그대로 — 변경 내역 자동 문구는 넣지 않음 (변경 셀은 빨간 글씨로 표시) */
-    const remark = [r.cancelled ? '[CANCEL]' : '', r.comment || r.remarks || ''].filter(Boolean).join(' / ');
+    /* Remark는 사용자가 쓴 내용 그대로 + 취소 행은 맨 앞에 [취소] 표시 (이미 '[취소 날짜]'가 있으면 그대로) */
+    const rk = r.comment || r.remarks || '';
+    const remark = r.cancelled && !/^\s*\[취소/.test(rk) ? ('[취소] ' + rk).trim() : rk;
     const ud = r.upd ? (/^\d{4}-\d{2}-\d{2}$/.test(r.upd)
       ? (+r.upd.slice(5, 7)) + '/' + (+r.upd.slice(8, 10)) : r.upd) : '';
     rows.push([null, { v: ud, s: base }, { v: AB(r.brand), s: base }, { v: r.season, s: base }, { v: r.stage, s: base },
@@ -1941,7 +1946,7 @@ async function handleUpload(fileList) {
 
       const seen = new Set();
       const orderIds = [];                       /* 파일 행 순서 기록 */
-      const CXKW = /캔슬|cancel/i;               /* Remark의 캔슬 키워드 → 취소 처리 */
+      const CXKW = /캔슬|cancel|\[취소/i;        /* Remark의 캔슬 키워드(다운로드 파일의 [취소] 포함) → 취소 처리 */
       for (const rec of recs) {
         brands.add(rec.brand_full);
         const k = keyOf(rec);
