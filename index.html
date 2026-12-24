@@ -1290,6 +1290,7 @@ function drawSales() {
     if (cbt) cbt.onclick = () => {
       const r = row(); if (!r) return;
       r.cancelled = !r.cancelled;
+      r.cxAuto = false; r.cxByRemark = false;   /* 버튼으로 바꾼 상태는 직접 지정 — 다음 업로드가 자동으로 풀지 않음 */
       if (r.cancelled) {
         r.received = false;
         if (!(r.comment || '').includes('[취소')) r.comment = ('[취소 ' + TODAY + '] ' + (r.comment || '')).trim();
@@ -1890,11 +1891,18 @@ function sheetToRecords(rows) {
     if (!brand && out.length) brand = out[out.length - 1].brandRaw;
     if (!brand) continue;
     const rowYellow = Object.values(row.fills || {}).some(YELLOWISH);
+    /* 빨간색 하이라이트(채우기) 행 = 영업 캔슬. 행을 식별하는 칸(Brand·Season·Stage·XF)이 빨갛거나
+       값이 있는 칸의 절반 이상이 빨가면 캔슬로 봄 (셀 한두 개만 칠한 건 제외) */
+    const fl = row.fills || {};
+    const keyRed = ['brand', 'season', 'stage', 'xf'].some(f => map[f] != null && REDISH(fl[map[f]]));
+    const filledN = row.filter(c => String(c || '').trim()).length || 1;
+    const rowRed = keyRed || Object.keys(fl).filter(j => REDISH(fl[j])).length / filledN >= 0.5;
     const rec = { brandRaw: brand, brand, brand_full: BR_CODE[brand.toUpperCase()] || brand.toUpperCase(),
       season: g('season'), stage: g('stage'), xf: g('xf'),
       hb: num(g('hb')), slg: num(g('slg')), ws_pass: g('ws_pass'),
       mtrl_sched: g('mtrl_sched'), status: g('status'), remarks: g('remarks'),
-      upd: g('upd'), received: !rowYellow };   /* 흰 배경 = 접수 완료 · 노란색 = 미접수 */
+      upd: g('upd'), received: !rowYellow && !rowRed };   /* 흰 배경 = 접수 완료 · 노란색 = 미접수 */
+    if (rowRed) rec._cx = 1;
     if ('upd' in map) rec._hasUpd = 1;         /* 파일에 UPDATE 칸이 있음 — 그 값이 기준 */
     if (!rec.stage && !rec.xf && !rec.hb && !rec.slg) continue;
     /* 파일에서 빨간 글씨로 표시된 칸 기록 → 대시보드 빨간 표시와 1:1 매치 */
@@ -1914,7 +1922,7 @@ async function handleUpload(fileList) {
   const box = el('upload-log');
   box.style.display = 'block';
   box.innerHTML = '<span class="muted">읽는 중…</span>';
-  let added = 0, updated = 0, changedCells = 0, files = 0, brands = new Set(), note = '', xlsWarn = false, removed = 0, redone = 0;
+  let added = 0, updated = 0, changedCells = 0, files = 0, brands = new Set(), note = '', xlsWarn = false, removed = 0, redone = 0, cxN = 0;
   try {
     for (const file of fileList) {
       if (/\.xls$/i.test(file.name)) { xlsWarn = true; continue; }
@@ -1996,9 +2004,16 @@ async function handleUpload(fileList) {
           cur.remarks = rec.remarks || '';
           cur.comment = rec.remarks || '';
           /* Remark에 캔슬/cancel 이 쓰여 있으면 취소 처리 (빨간 하이라이트 + 개발실 최종 삭제 대상) */
-          const kw = CXKW.test(rec.remarks || '');
-          if (kw && !cur.cancelled) { cur.cancelled = true; cur.cxByRemark = true; cur.received = false; }
-          else if (!kw && cur.cxByRemark) { cur.cancelled = false; cur.cxByRemark = false; }
+          /* 파일 기준 캔슬: Remark 캔슬 키워드 또는 빨간색 하이라이트 행
+             → 영업이 CANCEL을 누른 것과 같은 상태(빨간 행, 개발실 최종 삭제 대기).
+             파일에서 둘 다 없어지면 자동 해제. CANCEL 버튼으로 직접 취소한 행은 파일로 풀리지 않음 */
+          const kw = CXKW.test(rec.remarks || ''), fx = !!rec._cx;
+          if (kw || fx) {
+            if (!cur.cancelled) { cur.cancelled = true; cur.received = false; cur.cxAuto = true; cxN++; }
+          } else if (cur.cxAuto || cur.cxByRemark) {
+            cur.cancelled = false; cur.cxAuto = false; cur.cxByRemark = false;
+          }
+          delete rec._cx;
           if (!cur.cancelled) cur.received = rec.received;   /* 파일 배경색 기준 접수 상태 동기화 */
           /* 파일에 있는 행은 진행 중 — 완료로 숨겨져 있던 행이면 다시 보이게 해제 */
           if (cur.done) { cur.done = false; redone++; }
@@ -2007,7 +2022,9 @@ async function handleUpload(fileList) {
           orderIds.push(cur.id);
         } else {
           const nid = 'U' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-          const kw = CXKW.test(rec.remarks || '');
+          const kw = CXKW.test(rec.remarks || '') || !!rec._cx;
+          if (kw) cxN++;
+          delete rec._cx;
           /* 신규 행도 파일의 빨간 글씨 칸은 그대로 빨갛게 */
           const nch = {};
           if (useRed && rec._red) {
@@ -2019,7 +2036,7 @@ async function handleUpload(fileList) {
           delete rec._red; delete rec._hasUpd;
           R.unshift(Object.assign({
             id: nid, orig: '', season_n: '', stage_n: '', done: false,
-            cancelled: kw, cxByRemark: kw || undefined,
+            cancelled: kw, cxAuto: kw || undefined,
             changes: nch, comment: rec.remarks || '', isNew: true, upd: ''
           }, rec, kw ? { received: false } : {}));
           seen.add(nid);
@@ -2053,7 +2070,7 @@ async function handleUpload(fileList) {
     }
     drawChips(); drawSales(); dirty('requests');
     box.innerHTML = `<b>✔ 반영 완료</b> — 파일 ${files}개 · 브랜드 ${[...brands].join(', ')} ·
-      신규 <b>${added}</b>행 추가, <b>${updated}</b>행 갱신${removed ? `, 파일에 없는 <b>${removed}</b>행 정리` : ''}${redone ? `, 완료 숨김 해제 <b>${redone}</b>행` : ''} (변경 셀 ${changedCells}개는 빨간 글씨로 표시)
+      신규 <b>${added}</b>행 추가, <b>${updated}</b>행 갱신${removed ? `, 파일에 없는 <b>${removed}</b>행 정리` : ''}${redone ? `, 완료 숨김 해제 <b>${redone}</b>행` : ''}${cxN ? `, <b style="color:var(--critical)">캔슬 ${cxN}행</b>(빨간 하이라이트·캔슬 문구)` : ''} (변경 셀 ${changedCells}개는 빨간 글씨로 표시)
       ${note ? '<br><span class="muted">' + esc(note) + '</span>' : ''}
       ${xlsWarn ? '<br><span style="color:var(--critical)">샘플 펜딩 파일(.xls)은 .xlsx로 저장해서 올려주세요.</span>' : ''}`;
   } catch (e) {
